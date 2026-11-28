@@ -60,7 +60,7 @@ pub fn send_notification_email(
       let post_name = markdown_to_html(&post.name);
       (
         lang.notification_post_subscribed_subject(&post_name),
-        lang.notification_post_subscribed_body(&content, &link, inbox_link),
+        lang.notification_post_subscribed_body(&link, &content, inbox_link),
       )
     }
     NotificationEmailData::CommunitySubscribed { post, community } => {
@@ -72,10 +72,10 @@ pub fn send_notification_email(
       let post_name = markdown_to_html(&post.name);
       (
         lang.notification_community_subscribed_subject(
-          &post_name,
           community.title.as_ref().unwrap_or(&community.name),
+          &post_name,
         ),
-        lang.notification_community_subscribed_body(&content, &link, inbox_link),
+        lang.notification_community_subscribed_body(inbox_link, &content, &link),
       )
     }
     NotificationEmailData::Reply {
@@ -130,12 +130,12 @@ pub fn send_notification_email(
       if is_revert {
         (
           lang.notification_mod_action_reverted_subject(kind).clone(),
-          lang.notification_mod_action_reverted_body(reason, inbox_link),
+          lang.notification_mod_action_reverted_body(inbox_link, reason),
         )
       } else {
         (
           lang.notification_mod_action_subject(kind).clone(),
-          lang.notification_mod_action_body(reason, inbox_link),
+          lang.notification_mod_action_body(inbox_link, reason),
         )
       }
     }
