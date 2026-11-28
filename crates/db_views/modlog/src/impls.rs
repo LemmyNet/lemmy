@@ -166,7 +166,7 @@ impl ModlogQuery<'_> {
       );
     }
 
-    // Don't show local_only post and comment content to anonymous users
+    // Don't show local_only_private post and comment content to anonymous users
     if self.local_user.is_none() {
       query = query.filter(
         community::id
