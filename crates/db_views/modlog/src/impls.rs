@@ -166,6 +166,15 @@ impl ModlogQuery<'_> {
       );
     }
 
+    // Don't show local_only post and comment content to anonymous users
+    if self.local_user.is_none() {
+      query = query.filter(
+        community::id
+          .is_null()
+          .or(community::visibility.ne(CommunityVisibility::LocalOnlyPrivate)),
+      );
+    }
+
     query = match self.listing_type.unwrap_or(ListingType::All) {
       ListingType::All => query,
       ListingType::Subscribed => query.filter(filter_is_subscribed()),
@@ -231,6 +240,7 @@ mod tests {
     community::{Community, CommunityInsertForm},
     instance::Instance,
     local_site::LocalSiteInsertForm,
+    local_user::LocalUserInsertForm,
     modlog::{Modlog, ModlogInsertForm},
     person::{Person, PersonInsertForm},
     post::{Post, PostInsertForm},
@@ -248,14 +258,18 @@ mod tests {
   struct Data {
     instance: Instance,
     timmy: Person,
+    timmy_local_user: LocalUser,
     sara: Person,
     jessica: Person,
     community: Community,
     community_2: Community,
+    community_local_only: Community,
     post: Post,
     post_2: Post,
+    post_local_only: Post,
     comment: Comment,
     comment_2: Comment,
+    comment_local_only: Comment,
     local_site: LocalSite,
   }
 
@@ -270,6 +284,8 @@ mod tests {
 
     let timmy_form = PersonInsertForm::test_form(instance.id, "timmy_rcv");
     let timmy = Person::create(pool, &timmy_form).await?;
+    let timmy_local_user_form = LocalUserInsertForm::test_form(timmy.id);
+    let timmy_local_user = LocalUser::create(pool, &timmy_local_user_form, vec![]).await?;
 
     let sara_form = PersonInsertForm::test_form(instance.id, "sara_rcv");
     let sara = Person::create(pool, &sara_form).await?;
@@ -291,11 +307,28 @@ mod tests {
     );
     let community_2 = Community::create(pool, &community_form_2).await?;
 
+    let community_form = CommunityInsertForm {
+      visibility: Some(CommunityVisibility::LocalOnlyPrivate),
+      ..CommunityInsertForm::new(
+        instance.id,
+        "local only community community crv".to_string(),
+        "pubkey".to_string(),
+      )
+    };
+    let community_local_only = Community::create(pool, &community_form).await?;
+
     let post_form = PostInsertForm::new("A test post crv".into(), timmy.id, community.id);
     let post = Post::create(pool, &post_form).await?;
 
     let new_post_2 = PostInsertForm::new("A test post crv 2".into(), sara.id, community_2.id);
     let post_2 = Post::create(pool, &new_post_2).await?;
+
+    let post_form = PostInsertForm::new(
+      "A local only post crv".into(),
+      timmy.id,
+      community_local_only.id,
+    );
+    let post_local_only = Post::create(pool, &post_form).await?;
 
     // Timmy creates a comment
     let comment_form =
@@ -311,18 +344,30 @@ mod tests {
     );
     let comment_2 = Comment::create(pool, &comment_form_2, None).await?;
 
+    let comment_form = CommentInsertForm::new(
+      timmy.id,
+      post_local_only.id,
+      community_local_only.id,
+      "A local only comment crv".into(),
+    );
+    let comment_local_only = Comment::create(pool, &comment_form, None).await?;
+
     Ok(Data {
       instance,
       local_site,
       timmy,
+      timmy_local_user,
       sara,
       jessica,
       community,
       community_2,
+      community_local_only,
       post,
       post_2,
+      post_local_only,
       comment,
       comment_2,
+      comment_local_only,
     })
   }
 
@@ -1029,6 +1074,56 @@ mod tests {
     .await?
     .items;
     assert_eq!(1, none_behaviour.len());
+
+    cleanup(data, pool).await?;
+
+    Ok(())
+  }
+
+  /// Make sure anonymous users can't see modlog items for local only private communities.
+  #[tokio::test]
+  #[serial]
+  async fn local_only_private_communities() -> LemmyResult<()> {
+    let pool = &build_db_pool_for_tests();
+    let pool = &mut pool.into();
+    let data = init_data(pool).await?;
+
+    // Remove the two local only items
+    let form = ModlogInsertForm::mod_remove_post(
+      data.jessica.id,
+      &data.post_local_only,
+      true,
+      "reason",
+      None,
+    );
+    Modlog::create(pool, &[form]).await?;
+
+    let form = ModlogInsertForm::mod_remove_comment(
+      data.jessica.id,
+      &data.comment_local_only,
+      data.community_local_only.id,
+      true,
+      "reason",
+      None,
+    );
+    Modlog::create(pool, &[form]).await?;
+
+    // A general user shouldn't see any
+    let modlog = ModlogQuery::default()
+      .list(pool, &data.local_site)
+      .await?
+      .items;
+    assert_eq!(0, modlog.len());
+
+    // A logged in user should see them.
+    let modlog = ModlogQuery {
+      local_user: Some(&data.timmy_local_user),
+      ..Default::default()
+    }
+    .list(pool, &data.local_site)
+    .await?
+    .items;
+    assert_eq!(2, modlog.len());
 
     cleanup(data, pool).await?;
 
