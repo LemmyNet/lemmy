@@ -135,7 +135,7 @@ impl Activity for CollectionAdd {
 
           // write mod log
           let form =
-            ModlogInsertForm::mod_add_to_community(actor.id, community.id, new_mod.id, false);
+            ModlogInsertForm::mod_add_to_community(actor.id, community.id, new_mod.id, true);
           let action = Modlog::create(&mut context.pool(), &[form]).await?;
           notify_mod_action(action, context);
         }

@@ -107,7 +107,7 @@ ALTER TABLE modlog
 INSERT INTO modlog (kind, is_revert, mod_id, target_person_id, published_at)
 SELECT
     'AdminAdd',
-    NOT removed,
+    removed,
     mod_person_id,
     other_person_id,
     published_at
@@ -218,7 +218,7 @@ FROM
 INSERT INTO modlog (kind, is_revert, mod_id, target_community_id, target_person_id, published_at)
 SELECT
     'ModAddToCommunity',
-    NOT removed,
+    removed,
     mod_person_id,
     community_id,
     other_person_id,

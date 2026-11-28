@@ -549,9 +549,9 @@ fn create_modlog_items(
           r,
           &modlog_url,
           if r.modlog.is_revert {
-            lang.added_admin_x(&target_person_name)
-          } else {
             lang.removed_admin_x(&target_person_name)
+          } else {
+            lang.added_admin_x(&target_person_name)
           },
           settings,
         ),
@@ -559,9 +559,9 @@ fn create_modlog_items(
           r,
           &modlog_url,
           if r.modlog.is_revert {
-            lang.added_mod_x_to_community_y(&target_community_name, &target_person_name)
-          } else {
             lang.removed_mod_x_from_community_y(&target_community_name, &target_person_name)
+          } else {
+            lang.added_mod_x_to_community_y(&target_community_name, &target_person_name)
           },
           settings,
         ),
@@ -589,9 +589,9 @@ fn create_modlog_items(
           r,
           &modlog_url,
           if r.modlog.is_revert {
-            lang.featured_post_x(&target_post_name)
-          } else {
             lang.unfeatured_post_x(&target_post_name)
+          } else {
+            lang.featured_post_x(&target_post_name)
           },
           settings,
         ),
@@ -599,9 +599,9 @@ fn create_modlog_items(
           r,
           &modlog_url,
           if r.modlog.is_revert {
-            lang.featured_post_x(&target_post_name)
-          } else {
             lang.unfeatured_post_x(&target_post_name)
+          } else {
+            lang.featured_post_x(&target_post_name)
           },
           settings,
         ),
