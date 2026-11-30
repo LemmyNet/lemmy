@@ -356,8 +356,8 @@ mod tests {
 
   #[test]
   fn regex_checks() {
-    assert!(is_valid_post_title("hi").is_err());
-    assert!(is_valid_post_title("him").is_ok());
+    assert!(is_valid_post_title("h").is_err());
+    assert!(is_valid_post_title("hi").is_ok());
     assert!(is_valid_post_title("  him  ").is_ok());
     assert!(is_valid_post_title("n\n\n\n\nanother").is_err());
     assert!(is_valid_post_title("hello there!\n this is a test.").is_err());
@@ -403,6 +403,10 @@ Line3",
     assert!(is_valid_display_name("\u{200d}hello").is_err());
     assert!(is_valid_display_name("\u{1f3f3}\u{fe0f}\u{200d}\u{26a7}\u{fe0f}Name").is_ok());
     assert!(is_valid_display_name("\u{2003}1\u{ffa0}2\u{200d}").is_err());
+
+    // Make sure 2 chars is okay, but one char fails
+    assert!(is_valid_display_name("国语").is_ok());
+    assert!(is_valid_display_name("国").is_err());
 
     // Make sure zero-space with an @ doesn't work
     assert!(is_valid_display_name(&format!("{}@my name is", '\u{200b}')).is_err());
