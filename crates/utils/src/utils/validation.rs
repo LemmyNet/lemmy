@@ -23,14 +23,13 @@ const ALT_TEXT_MAX_LENGTH: usize = 1500;
 const SITE_NAME_MAX_LENGTH: usize = 20;
 const SITE_NAME_MIN_LENGTH: usize = 1;
 pub const SITE_SUMMARY_MAX_LENGTH: usize = 150;
-const MIN_LENGTH_BLOCKING_KEYWORD: usize = 3;
-const MAX_LENGTH_BLOCKING_KEYWORD: usize = 50;
+const BLOCKING_KEYWORD_MIN_LENGTH: usize = 3;
+const BLOCKING_KEYWORD_MAX_LENGTH: usize = 50;
 const ACTOR_NAME_MIN_LENGTH: usize = 2;
 const ACTOR_NAME_MAX_LENGTH: usize = 20;
 const DISPLAY_NAME_MIN_LENGTH: usize = 2;
-const POST_TITLE_MAX_LENGTH: usize = 200;
 pub const DISPLAY_NAME_MAX_LENGTH: usize = 50;
-const MIN_LENGTH_DISPLAY_CHARS: usize = 2;
+const POST_TITLE_MAX_LENGTH: usize = 200;
 
 fn has_newline(name: &str) -> bool {
   name.contains('\n')
@@ -232,12 +231,12 @@ pub fn check_blocking_keywords_are_valid(blocking_keywords: &Vec<String>) -> Lem
   for keyword in blocking_keywords {
     min_length_check(
       keyword,
-      MIN_LENGTH_BLOCKING_KEYWORD,
+      BLOCKING_KEYWORD_MIN_LENGTH,
       LemmyErrorType::BlockKeywordTooShort,
     )?;
     max_length_check(
       keyword,
-      MAX_LENGTH_BLOCKING_KEYWORD,
+      BLOCKING_KEYWORD_MAX_LENGTH,
       LemmyErrorType::BlockKeywordTooLong,
     )?;
   }
