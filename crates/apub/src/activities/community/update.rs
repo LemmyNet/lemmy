@@ -90,7 +90,7 @@ impl ActivityHandler for UpdateCommunity {
     insert_received_activity(&self.id, context).await?;
     let community = self.community(context).await?;
 
-    let community_update_form = CommunityUpdateForm {
+    let mut form = CommunityUpdateForm {
       title: Some(self.object.name.unwrap_or(self.object.preferred_username)),
       description: Some(read_from_string_or_source_opt(
         &self.object.summary,
@@ -100,21 +100,25 @@ impl ActivityHandler for UpdateCommunity {
       published: self.object.published.map(Into::into),
       updated: Some(self.object.updated.map(Into::into)),
       nsfw: Some(self.object.sensitive.unwrap_or(false)),
-      actor_id: Some(self.object.id.into()),
-      public_key: Some(self.object.public_key.public_key_pem),
       last_refreshed_at: Some(naive_now()),
       icon: Some(self.object.icon.map(|i| i.url.into())),
       banner: Some(self.object.image.map(|i| i.url.into())),
-      followers_url: self.object.followers.map(Into::into),
-      inbox_url: Some(self.object.inbox.into()),
-      shared_inbox_url: Some(self.object.endpoints.map(|e| e.shared_inbox.into())),
-      moderators_url: self.object.attributed_to.and_then(AttributedTo::url),
       posting_restricted_to_mods: self.object.posting_restricted_to_mods,
-      featured_url: self.object.featured.map(Into::into),
       ..Default::default()
     };
 
-    Community::update(&mut context.pool(), community.id, &community_update_form).await?;
+    // These fields can only be changed by the origin instance
+    if !community.local {
+      form.actor_id= Some(self.object.id.into());
+      form.public_key = Some(self.object.public_key.public_key_pem);
+      form.followers_url = self.object.followers.map(Into::into);
+      form.inbox_url = Some(self.object.inbox.into());
+      form.shared_inbox_url = Some(self.object.endpoints.map(|e| e.shared_inbox.into()));
+      form.moderators_url = self.object.attributed_to.and_then(AttributedTo::url);
+      form.featured_url = self.object.featured.map(Into::into);
+    }
+
+    Community::update(&mut context.pool(), community.id, &form).await?;
     Ok(())
   }
 }
