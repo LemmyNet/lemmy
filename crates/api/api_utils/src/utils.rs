@@ -42,9 +42,9 @@ use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_site::SiteView;
 use lemmy_diesel_utils::{connection::DbPool, dburl::DbUrl, traits::Crud};
 use lemmy_utils::{
-  CACHE_DURATION_FEDERATION,
   CacheLock,
   MAX_COMMENT_DEPTH_LIMIT,
+  build_federation_cache,
   error::{
     LemmyError,
     LemmyErrorExt,
@@ -66,7 +66,6 @@ use lemmy_utils::{
     validation::build_and_check_regex,
   },
 };
-use moka::future::Cache;
 use regex::{Regex, RegexSet, escape};
 use std::{collections::HashSet, sync::LazyLock};
 use totp_rs::{Secret, Totp};
@@ -458,12 +457,7 @@ pub fn local_site_rate_limit_to_rate_limit_config(
 }
 
 pub async fn slur_regex(context: &LemmyContext) -> LemmyResult<Regex> {
-  static CACHE: CacheLock<Regex> = LazyLock::new(|| {
-    Cache::builder()
-      .max_capacity(1)
-      .time_to_live(CACHE_DURATION_FEDERATION)
-      .build()
-  });
+  static CACHE: CacheLock<Regex> = LazyLock::new(build_federation_cache);
   Ok(
     Box::pin(CACHE.try_get_with((), async {
       let local_site = SiteView::read_local(&mut context.pool())
@@ -478,12 +472,7 @@ pub async fn slur_regex(context: &LemmyContext) -> LemmyResult<Regex> {
 }
 
 pub async fn get_url_blocklist(context: &LemmyContext) -> LemmyResult<RegexSet> {
-  static URL_BLOCKLIST: CacheLock<RegexSet> = LazyLock::new(|| {
-    Cache::builder()
-      .max_capacity(1)
-      .time_to_live(CACHE_DURATION_FEDERATION)
-      .build()
-  });
+  static URL_BLOCKLIST: CacheLock<RegexSet> = LazyLock::new(build_federation_cache);
 
   Ok(
     URL_BLOCKLIST

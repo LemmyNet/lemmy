@@ -46,7 +46,7 @@ use lemmy_diesel_utils::{
 };
 use lemmy_utils::{
   CacheLock,
-  build_cache,
+  build_api_cache,
   error::{LemmyError, LemmyErrorExt, LemmyErrorType, LemmyResult},
 };
 use std::{
@@ -56,7 +56,7 @@ use std::{
 
 impl SiteView {
   pub async fn read_local(pool: &mut DbPool<'_>) -> LemmyResult<Self> {
-    static CACHE: CacheLock<SiteView> = LazyLock::new(build_cache);
+    static CACHE: CacheLock<SiteView> = LazyLock::new(build_api_cache);
     CACHE
       .try_get_with((), async move {
         let conn = &mut get_conn(pool).await?;

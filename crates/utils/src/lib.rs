@@ -25,15 +25,9 @@ pub const REQWEST_TIMEOUT: Duration = Duration::from_secs(10);
 // https://github.com/rust-lang/rust/issues/120301
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
-#[cfg(debug_assertions)]
-pub const CACHE_DURATION_FEDERATION: Duration = Duration::from_secs(0);
-#[cfg(not(debug_assertions))]
-pub const CACHE_DURATION_FEDERATION: Duration = Duration::from_secs(60);
+const CACHE_DURATION_FEDERATION: Duration = Duration::from_secs(60);
 
-#[cfg(debug_assertions)]
-pub const CACHE_DURATION_API: Duration = Duration::from_secs(0);
-#[cfg(not(debug_assertions))]
-pub const CACHE_DURATION_API: Duration = Duration::from_secs(1);
+const CACHE_DURATION_API: Duration = Duration::from_secs(1);
 
 pub const MAX_COMMENT_DEPTH_LIMIT: usize = 50;
 
@@ -109,14 +103,35 @@ cfg_select! {
       );
     }
 
-    pub fn build_cache<K, V>() -> Cache<K, V>
+    fn cache_duration(ttl: Duration) -> Duration {
+      let is_debug = cfg!(debug_assertions);
+      let is_disabled = std::env::var("LEMMY_DISABLE_CACHING").is_ok();
+      if is_debug || is_disabled {
+        Duration::from_secs(0)
+      } else {
+        ttl
+      }
+    }
+
+    pub fn build_api_cache<K, V>() -> Cache<K, V>
     where
       K: Debug + Eq + Hash + Send + Sync + 'static,
       V: Debug + Clone + Send + Sync + 'static,
     {
       Cache::<K, V>::builder()
         .max_capacity(1)
-        .time_to_live(CACHE_DURATION_API)
+        .time_to_live(cache_duration(CACHE_DURATION_API))
+        .build()
+    }
+
+    pub fn build_federation_cache<K, V>() -> Cache<K, V>
+    where
+      K: Debug + Eq + Hash + Send + Sync + 'static,
+      V: Debug + Clone + Send + Sync + 'static,
+    {
+      Cache::<K, V>::builder()
+        .max_capacity(1)
+        .time_to_live(cache_duration(CACHE_DURATION_FEDERATION))
         .build()
     }
 

@@ -43,11 +43,10 @@ use lemmy_diesel_utils::{
   },
 };
 use lemmy_utils::{
-  CACHE_DURATION_FEDERATION,
   CacheLock,
+  build_federation_cache,
   error::{LemmyErrorExt, LemmyErrorType, LemmyResult},
 };
-use moka::future::Cache;
 use std::{
   collections::HashSet,
   sync::{Arc, LazyLock},
@@ -230,12 +229,8 @@ impl Instance {
   /// Dead instances are stored in a cache, so most calls wont hit the database
   pub async fn mark_alive(pool: &mut DbPool<'_>, instance_id: InstanceId) -> LemmyResult<()> {
     // cache. Stores Arc so each read clones a pointer instead of full set
-    static DEAD_INSTANCES: CacheLock<Arc<HashSet<InstanceId>>> = LazyLock::new(|| {
-      Cache::builder()
-        .max_capacity(1)
-        .time_to_live(CACHE_DURATION_FEDERATION)
-        .build()
-    });
+    static DEAD_INSTANCES: CacheLock<Arc<HashSet<InstanceId>>> =
+      LazyLock::new(build_federation_cache);
 
     let dead = DEAD_INSTANCES
       .try_get_with((), async { Self::dead_ids(pool).await.map(Arc::new) })
