@@ -729,6 +729,65 @@ test("Remote mods can add mods", async () => {
   );
 });
 
+test("Adding and removing a mod is logged with the correct is_revert", async () => {
+  const alphaCommunity = await createCommunity(alpha).then(expectSuccess);
+  const alphaCommunityId = alphaCommunity.community_view.community.id;
+
+  const betaCommunity = await resolveCommunity(
+    beta,
+    alphaCommunity.community_view.community.ap_id,
+  );
+  if (!betaCommunity?.community) {
+    throw new Error("Missing beta community");
+  }
+  const betaCommunityId = betaCommunity.community.id;
+  const betaOnAlpha = await resolvePerson(alpha, "lemmy_beta@lemmy-beta:8551");
+  const betaOnAlphaId = betaOnAlpha?.person.id as number;
+
+  // Follow so beta gets the Add / Remove activities
+  await followCommunity(beta, true, betaCommunityId);
+
+  // Newest mod add/remove entry for this community
+  const latestModAdd = (api: typeof alpha, community_id: number) =>
+    api
+      .getModlog({ type_: "mod_add_to_community", community_id })
+      .then(expectSuccess)
+      .then(m => m.items[0]?.modlog);
+
+  // Add beta as mod: logged locally by the API, and on beta by the federated Add
+  await alpha
+    .addModToCommunity({
+      community_id: alphaCommunityId,
+      person_id: betaOnAlphaId,
+      added: true,
+    })
+    .then(expectSuccess);
+  const alphaAdd = await latestModAdd(alpha, alphaCommunityId);
+  expect(alphaAdd?.is_revert).toBe(false);
+  const betaAdd = await waitUntil(
+    () => latestModAdd(beta, betaCommunityId),
+    m => m !== undefined,
+  );
+  expect(betaAdd?.is_revert).toBe(false);
+
+  // Remove beta as mod: both sides must log it as a revert
+  await alpha
+    .addModToCommunity({
+      community_id: alphaCommunityId,
+      person_id: betaOnAlphaId,
+      added: false,
+    })
+    .then(expectSuccess);
+  const alphaRemove = await latestModAdd(alpha, alphaCommunityId);
+  expect(alphaRemove?.id).not.toBe(alphaAdd?.id);
+  expect(alphaRemove?.is_revert).toBe(true);
+  const betaRemove = await waitUntil(
+    () => latestModAdd(beta, betaCommunityId),
+    m => m !== undefined && m.id !== betaAdd?.id,
+  );
+  expect(betaRemove?.is_revert).toBe(true);
+});
+
 test("Community name with non-ascii chars", async () => {
   const name = "това_ме_ядосва" + Math.random().toString().slice(2, 6);
   const communityRes = await createCommunity(alpha, name).then(expectSuccess);
