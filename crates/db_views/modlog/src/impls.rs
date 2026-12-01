@@ -787,6 +787,7 @@ mod tests {
 
     let v = &modlog[15];
     assert_eq!(ModlogKind::ModAddToCommunity, v.modlog.kind);
+    assert!(v.modlog.is_revert);
     assert_eq!(
       Some(data.jessica.id),
       v.target_person.as_ref().map(|a| a.id)
