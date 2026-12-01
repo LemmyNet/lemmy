@@ -25,9 +25,11 @@ const SITE_NAME_MIN_LENGTH: usize = 1;
 pub const SITE_SUMMARY_MAX_LENGTH: usize = 150;
 const MIN_LENGTH_BLOCKING_KEYWORD: usize = 3;
 const MAX_LENGTH_BLOCKING_KEYWORD: usize = 50;
+const ACTOR_NAME_MIN_LENGTH: usize = 2;
 const ACTOR_NAME_MAX_LENGTH: usize = 20;
+const DISPLAY_NAME_MIN_LENGTH: usize = 2;
+const POST_TITLE_MAX_LENGTH: usize = 200;
 pub const DISPLAY_NAME_MAX_LENGTH: usize = 50;
-const MIN_LENGTH_DISPLAY_CHARS: usize = 2;
 
 fn has_newline(name: &str) -> bool {
   name.contains('\n')
@@ -42,7 +44,7 @@ pub fn is_valid_actor_name(name: &str) -> LemmyResult<()> {
     Regex::new(r"^(?:[a-zA-Z0-9_]+|[0-9_\p{Arabic}]+|[0-9_\p{Cyrillic}]+)$").expect("compile regex")
   });
 
-  min_length_check(name, 2, LemmyErrorType::InvalidName)?;
+  min_length_check(name, ACTOR_NAME_MIN_LENGTH, LemmyErrorType::InvalidName)?;
   max_length_check(name, ACTOR_NAME_MAX_LENGTH, LemmyErrorType::InvalidName)?;
   if VALID_ACTOR_NAME_REGEX.is_match(name) {
     Ok(())
@@ -56,12 +58,12 @@ fn has_min_permitted_display_chars(name: &str) -> bool {
   for c in name.chars() {
     if !INVISIBLE_CHARS.contains(&c) {
       num_non_fdc += 1;
-      if num_non_fdc >= MIN_LENGTH_DISPLAY_CHARS {
+      if num_non_fdc >= DISPLAY_NAME_MIN_LENGTH {
         break;
       }
     }
   }
-  num_non_fdc >= MIN_LENGTH_DISPLAY_CHARS
+  num_non_fdc >= DISPLAY_NAME_MIN_LENGTH
 }
 
 // Can't do a regex here, reverse lookarounds not supported
@@ -89,7 +91,7 @@ pub fn is_valid_matrix_id(matrix_id: &str) -> LemmyResult<()> {
 
 pub fn is_valid_post_title(title: &str) -> LemmyResult<()> {
   let length = title.trim().chars().count();
-  let check = (MIN_LENGTH_DISPLAY_CHARS..=200).contains(&length)
+  let check = (DISPLAY_NAME_MIN_LENGTH..=POST_TITLE_MAX_LENGTH).contains(&length)
     && !has_newline(title)
     && has_min_permitted_display_chars(title);
   if !check {
