@@ -27,6 +27,7 @@ const MIN_LENGTH_BLOCKING_KEYWORD: usize = 3;
 const MAX_LENGTH_BLOCKING_KEYWORD: usize = 50;
 const ACTOR_NAME_MAX_LENGTH: usize = 20;
 pub const DISPLAY_NAME_MAX_LENGTH: usize = 50;
+const MIN_LENGTH_DISPLAY_CHARS: usize = 2;
 
 fn has_newline(name: &str) -> bool {
   name.contains('\n')
@@ -50,17 +51,17 @@ pub fn is_valid_actor_name(name: &str) -> LemmyResult<()> {
   }
 }
 
-fn has_3_permitted_display_chars(name: &str) -> bool {
-  let mut num_non_fdc: i8 = 0;
+fn has_min_permitted_display_chars(name: &str) -> bool {
+  let mut num_non_fdc: usize = 0;
   for c in name.chars() {
     if !INVISIBLE_CHARS.contains(&c) {
       num_non_fdc += 1;
-      if num_non_fdc >= 3 {
+      if num_non_fdc >= MIN_LENGTH_DISPLAY_CHARS {
         break;
       }
     }
   }
-  num_non_fdc >= 3
+  num_non_fdc >= MIN_LENGTH_DISPLAY_CHARS
 }
 
 // Can't do a regex here, reverse lookarounds not supported
@@ -69,7 +70,7 @@ pub fn is_valid_display_name(name: &str) -> LemmyResult<()> {
     && !name.starts_with(INVISIBLE_CHARS)
     && name.chars().count() <= DISPLAY_NAME_MAX_LENGTH
     && !has_newline(name)
-    && has_3_permitted_display_chars(name);
+    && has_min_permitted_display_chars(name);
   if !check {
     Err(LemmyErrorType::InvalidDisplayName.into())
   } else {
@@ -88,8 +89,9 @@ pub fn is_valid_matrix_id(matrix_id: &str) -> LemmyResult<()> {
 
 pub fn is_valid_post_title(title: &str) -> LemmyResult<()> {
   let length = title.trim().chars().count();
-  let check =
-    (3..=200).contains(&length) && !has_newline(title) && has_3_permitted_display_chars(title);
+  let check = (MIN_LENGTH_DISPLAY_CHARS..=200).contains(&length)
+    && !has_newline(title)
+    && has_min_permitted_display_chars(title);
   if !check {
     Err(LemmyErrorType::InvalidPostTitle.into())
   } else {
@@ -354,8 +356,8 @@ mod tests {
 
   #[test]
   fn regex_checks() {
-    assert!(is_valid_post_title("hi").is_err());
-    assert!(is_valid_post_title("him").is_ok());
+    assert!(is_valid_post_title("h").is_err());
+    assert!(is_valid_post_title("hi").is_ok());
     assert!(is_valid_post_title("  him  ").is_ok());
     assert!(is_valid_post_title("n\n\n\n\nanother").is_err());
     assert!(is_valid_post_title("hello there!\n this is a test.").is_err());
@@ -401,6 +403,10 @@ Line3",
     assert!(is_valid_display_name("\u{200d}hello").is_err());
     assert!(is_valid_display_name("\u{1f3f3}\u{fe0f}\u{200d}\u{26a7}\u{fe0f}Name").is_ok());
     assert!(is_valid_display_name("\u{2003}1\u{ffa0}2\u{200d}").is_err());
+
+    // Make sure 2 chars is okay, but one char fails
+    assert!(is_valid_display_name("国语").is_ok());
+    assert!(is_valid_display_name("国").is_err());
 
     // Make sure zero-space with an @ doesn't work
     assert!(is_valid_display_name(&format!("{}@my name is", '\u{200b}')).is_err());
