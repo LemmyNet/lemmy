@@ -6,11 +6,11 @@ use diesel::{
   NullableExpressionMethods,
   PgExpressionMethods,
   QueryDsl,
-  dsl::{case_when, not},
+  dsl::{case_when, not, sql},
   expression::SqlLiteral,
   helper_types::Nullable,
   query_source::AliasedField,
-  sql_types::{Json, Record, Timestamptz},
+  sql_types::{Record, Timestamptz},
 };
 use lemmy_db_schema_file::{
   aliases::{
@@ -307,11 +307,14 @@ pub fn post_select_remove_deletes() -> _ {
   )
 }
 
+type CommunityTagsJsonAggType =
+  json_agg<Record<community_tag::SqlType>, SqlLiteral<Record<community_tag::SqlType>>>;
+
 #[diesel::dsl::auto_type]
 // Gets the post community tags set on a specific post.
 pub fn post_community_tags_fragment() -> _ {
-  let sel: SqlLiteral<Json> =
-    diesel::dsl::sql::<diesel::sql_types::Json>("json_agg(community_tag.*)");
+  let sel: CommunityTagsJsonAggType =
+    json_agg(sql::<Record<community_tag::SqlType>>("community_tag"));
   post_community_tag::table
     .inner_join(community_tag::table)
     .select(sel)
@@ -323,10 +326,8 @@ pub fn post_community_tags_fragment() -> _ {
 #[diesel::dsl::auto_type]
 /// Gets the tags available within a specific community
 pub fn community_tags_fragment() -> _ {
-  let sel: json_agg<Record<community_tag::SqlType>, SqlLiteral<Record<community_tag::SqlType>>> =
-    json_agg(diesel::dsl::sql::<Record<community_tag::SqlType>>(
-      "community_tag",
-    ));
+  let sel: CommunityTagsJsonAggType =
+    json_agg(sql::<Record<community_tag::SqlType>>("community_tag"));
 
   community_tag::table
     .select(
