@@ -729,7 +729,7 @@ mod tests {
     assert_length!(2, authenticated_tags);
 
     // Make sure deleted is sorted last
-    assert_eq!(true, authenticated_tags[1].deleted);
+    assert!(authenticated_tags[1].deleted);
 
     cleanup(data, pool).await
   }
