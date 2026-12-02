@@ -297,7 +297,7 @@ pub async fn append_attachments_to_content_opt(
   context: &Data<LemmyContext>,
 ) -> Option<String> {
   let content =
-    append_attachments_to_content(content.unwrap_or(String::new()), attachments, context).await;
+    append_attachments_to_content(content.unwrap_or_default(), attachments, context).await;
   Some(content).filter(|s| !s.is_empty())
 }
 
