@@ -36,17 +36,17 @@ impl LocalSiteRateLimit {
   pub async fn update(
     pool: &mut DbPool<'_>,
     form: &LocalSiteRateLimitUpdateForm,
-  ) -> LemmyResult<()> {
+  ) -> LemmyResult<Self> {
     // avoid error "There are no changes to save. This query cannot be built"
     if form.is_empty() {
-      return Ok(());
+      return Ok(Self::read(pool).await?.ok_or(LemmyErrorType::NotFound)?);
     }
     let conn = &mut get_conn(pool).await?;
     diesel::update(local_site_rate_limit::table)
       .set(form)
       .get_result::<Self>(conn)
-      .await?;
-    Ok(())
+      .await
+      .with_lemmy_type(LemmyErrorType::CouldntUpdate)
   }
 }
 
@@ -64,6 +64,8 @@ impl LocalSiteRateLimitUpdateForm {
       && self.comment_interval_seconds.is_none()
       && self.search_max_requests.is_none()
       && self.search_interval_seconds.is_none()
+      && self.resend_verification_email_max_requests.is_none()
+      && self.resend_verification_email_interval_seconds.is_none()
       && self.updated_at.is_none()
   }
 }
