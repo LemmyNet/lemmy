@@ -1032,7 +1032,12 @@ pub(crate) async fn mark_post_as_read_v3(
   local_user_view: LocalUserView,
 ) -> LemmyResult<Json<PostResponseV3>> {
   let post_ids: Vec<PostId> = data.post_ids.iter().map(|id| PostId(id.0)).collect();
-  PostActions::mark_as_read(&mut context.pool(), local_user_view.person.id, &post_ids).await?;
+  let person_id = local_user_view.person.id;
+  if data.read {
+    PostActions::mark_as_read(&mut context.pool(), person_id, &post_ids).await?;
+  } else {
+    PostActions::mark_as_unread(&mut context.pool(), person_id, &post_ids).await?;
+  }
   let last = post_ids.last().copied().ok_or(LemmyErrorType::NoIdGiven)?;
   let form = GetPost {
     id: Some(last),
