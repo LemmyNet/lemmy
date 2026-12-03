@@ -318,7 +318,10 @@ mod tests {
     }
     .list(pool)
     .await?;
-    assert_eq!(first_page.items, std::slice::from_ref(&expected_sara_app_view));
+    assert_eq!(
+      first_page.items,
+      std::slice::from_ref(&expected_sara_app_view)
+    );
     assert!(first_page.next_page.is_some());
 
     let second_page = RegistrationApplicationQuery {
