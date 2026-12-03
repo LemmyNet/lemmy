@@ -22,6 +22,9 @@ full = []
 workspace = true
 
 [dependencies]
+lemmy_db_views_community_follower_approval = { workspace = true, features = [
+  "full",
+] }
 lemmy_db_views_community_moderator = { workspace = true, features = ["full"] }
 lemmy_db_views_local_user = { workspace = true, features = ["full"] }
 lemmy_db_views_site = { workspace = true, features = ["full"] }
