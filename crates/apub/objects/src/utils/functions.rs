@@ -23,7 +23,7 @@ use lemmy_db_views_site::SiteView;
 use lemmy_diesel_utils::connection::DbPool;
 use lemmy_utils::{
   CacheLock,
-  build_federation_cache,
+  build_long_cache,
   error::{LemmyError, LemmyResult, UntranslatedError},
 };
 use std::sync::{Arc, LazyLock};
@@ -71,7 +71,7 @@ pub async fn local_site_data_cached(pool: &mut DbPool<'_>) -> LemmyResult<Arc<Lo
   // multiple times. This causes a huge number of database reads if we hit the db directly. So we
   // cache these values for a short time, which will already make a huge difference and ensures that
   // changes take effect quickly.
-  static CACHE: CacheLock<Arc<LocalSiteData>> = LazyLock::new(build_federation_cache);
+  static CACHE: CacheLock<Arc<LocalSiteData>> = LazyLock::new(build_long_cache);
   Ok(
     Box::pin(CACHE
       .try_get_with((), async {

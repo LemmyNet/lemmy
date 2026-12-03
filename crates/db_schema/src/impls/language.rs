@@ -6,7 +6,7 @@ use lemmy_db_schema_file::{newtypes::LanguageId, schema::language};
 use lemmy_diesel_utils::connection::{DbPool, get_conn};
 use lemmy_utils::{
   CacheLock,
-  build_federation_cache,
+  build_long_cache,
   error::{LemmyErrorExt, LemmyErrorType, LemmyResult},
 };
 use std::sync::LazyLock;
@@ -15,7 +15,7 @@ impl Language {
   /// Returns list of all available languages
   pub async fn read_all(pool: &mut DbPool<'_>) -> LemmyResult<Vec<Self>> {
     // Use longer federation interval cache here, because these values don't change
-    static CACHE: CacheLock<Vec<Language>> = LazyLock::new(build_federation_cache);
+    static CACHE: CacheLock<Vec<Language>> = LazyLock::new(build_long_cache);
     CACHE
       .try_get_with((), async move {
         let conn = &mut get_conn(pool).await?;

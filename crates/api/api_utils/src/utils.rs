@@ -44,7 +44,7 @@ use lemmy_diesel_utils::{connection::DbPool, dburl::DbUrl, traits::Crud};
 use lemmy_utils::{
   CacheLock,
   MAX_COMMENT_DEPTH_LIMIT,
-  build_federation_cache,
+  build_long_cache,
   error::{
     LemmyError,
     LemmyErrorExt,
@@ -457,7 +457,7 @@ pub fn local_site_rate_limit_to_rate_limit_config(
 }
 
 pub async fn slur_regex(context: &LemmyContext) -> LemmyResult<Regex> {
-  static CACHE: CacheLock<Regex> = LazyLock::new(build_federation_cache);
+  static CACHE: CacheLock<Regex> = LazyLock::new(build_long_cache);
   Ok(
     Box::pin(CACHE.try_get_with((), async {
       let local_site = SiteView::read_local(&mut context.pool())
@@ -472,7 +472,7 @@ pub async fn slur_regex(context: &LemmyContext) -> LemmyResult<Regex> {
 }
 
 pub async fn get_url_blocklist(context: &LemmyContext) -> LemmyResult<RegexSet> {
-  static URL_BLOCKLIST: CacheLock<RegexSet> = LazyLock::new(build_federation_cache);
+  static URL_BLOCKLIST: CacheLock<RegexSet> = LazyLock::new(build_long_cache);
 
   Ok(
     URL_BLOCKLIST

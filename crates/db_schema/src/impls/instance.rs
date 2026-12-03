@@ -44,7 +44,7 @@ use lemmy_diesel_utils::{
 };
 use lemmy_utils::{
   CacheLock,
-  build_federation_cache,
+  build_long_cache,
   error::{LemmyErrorExt, LemmyErrorType, LemmyResult},
 };
 use std::{
@@ -229,8 +229,7 @@ impl Instance {
   /// Dead instances are stored in a cache, so most calls wont hit the database
   pub async fn mark_alive(pool: &mut DbPool<'_>, instance_id: InstanceId) -> LemmyResult<()> {
     // cache. Stores Arc so each read clones a pointer instead of full set
-    static DEAD_INSTANCES: CacheLock<Arc<HashSet<InstanceId>>> =
-      LazyLock::new(build_federation_cache);
+    static DEAD_INSTANCES: CacheLock<Arc<HashSet<InstanceId>>> = LazyLock::new(build_long_cache);
 
     let dead = DEAD_INSTANCES
       .try_get_with((), async { Self::dead_ids(pool).await.map(Arc::new) })
