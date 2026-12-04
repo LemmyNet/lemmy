@@ -141,7 +141,7 @@ pub async fn create_post(
 
       // Update tags
       if let Some(tags) = &data.tags {
-        update_post_tags(&inserted_post, tags, &context).await?;
+        update_post_tags(conn, &inserted_post, tags).await?;
       }
 
       // They like their own post by default
