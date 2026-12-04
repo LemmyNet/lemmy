@@ -216,20 +216,23 @@ use lemmy_db_views_custom_emoji::api::{CreateCustomEmoji, DeleteCustomEmoji, Edi
 use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_person::api::{BlockPerson, GetPersonDetails};
 use lemmy_db_views_person_content_combined::ListPersonContent;
-use lemmy_db_views_post::api::{
-  CreatePost,
-  CreatePostLike,
-  DeletePost,
-  EditPost,
-  FeaturePost,
-  GetPost,
-  GetPosts,
-  GetSiteMetadata,
-  HidePost,
-  ListPostLikes,
-  LockPost,
-  RemovePost,
-  SavePost,
+use lemmy_db_views_post::{
+  PostView,
+  api::{
+    CreatePost,
+    CreatePostLike,
+    DeletePost,
+    EditPost,
+    FeaturePost,
+    GetPost,
+    GetPosts,
+    GetSiteMetadata,
+    HidePost,
+    ListPostLikes,
+    LockPost,
+    RemovePost,
+    SavePost,
+  },
 };
 use lemmy_db_views_post_comment_combined::PostCommentCombinedView;
 use lemmy_db_views_registration_applications::api::Register;
@@ -1033,21 +1036,26 @@ pub(crate) async fn mark_post_as_read_v3(
 ) -> LemmyResult<Json<PostResponseV3>> {
   let post_ids: Vec<PostId> = data.post_ids.iter().map(|id| PostId(id.0)).collect();
   let person_id = local_user_view.person.id;
+  let local_instance_id = local_user_view.person.instance_id;
   let last = post_ids.last().copied().ok_or(LemmyErrorType::NoIdGiven)?;
-  let form = GetPost {
-    id: Some(last),
-    comment_id: None,
-  };
-  // get_post marks the post as read, so fetch it before applying the requested read state.
-  let post = get_post(Query(form), context.clone(), Some(local_user_view.clone())).await?;
+
   if data.read {
     PostActions::mark_as_read(&mut context.pool(), person_id, &post_ids).await?;
   } else {
     PostActions::mark_as_unread(&mut context.pool(), person_id, &post_ids).await?;
   }
-  let mut post_view = convert_post_view(post.0.post_view);
-  post_view.read = data.read;
-  Ok(Json(PostResponseV3 { post_view }))
+  let post_view = PostView::read(
+    &mut context.pool(),
+    last,
+    Some(&local_user_view.local_user),
+    local_instance_id,
+    false,
+  )
+  .await?;
+
+  Ok(Json(PostResponseV3 {
+    post_view: convert_post_view(post_view),
+  }))
 }
 
 pub(crate) async fn hide_post_v3(
