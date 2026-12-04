@@ -52,7 +52,8 @@ pub async fn edit_post(
   context: Data<LemmyContext>,
   local_user_view: LocalUserView,
 ) -> LemmyResult<Json<PostResponse>> {
-  let local_site = SiteView::read_local(&mut context.pool()).await?.local_site;
+  let pool = &mut context.pool();
+  let local_site = SiteView::read_local(pool).await?.local_site;
   let local_instance_id = local_user_view.person.instance_id;
   let url = diesel_url_update(data.url.as_deref())?;
 
@@ -102,7 +103,7 @@ pub async fn edit_post(
 
   let post_id = data.post_id;
   let orig_post = PostView::read(
-    &mut context.pool(),
+    pool,
     post_id,
     Some(&local_user_view.local_user),
     local_instance_id,
@@ -116,7 +117,7 @@ pub async fn edit_post(
     data.nsfw
   };
 
-  check_community_user_action(&local_user_view, &orig_post.community, &mut context.pool()).await?;
+  check_community_user_action(&local_user_view, &orig_post.community, pool).await?;
 
   // Verify that only the creator can edit
   if !Post::is_post_creator(local_user_view.person.id, orig_post.post.creator_id) {
@@ -150,19 +151,14 @@ pub async fn edit_post(
     ..Default::default()
   };
   post_form = plugin_hook_before("local_post_before_update", post_form).await?;
-  validate_post_language(
-    &mut context.pool(),
-    post_form.language_id,
-    orig_post.post.community_id,
-  )
-  .await?;
+  validate_post_language(pool, post_form.language_id, orig_post.post.community_id).await?;
 
   let post_id = data.post_id;
-  let updated_post = Post::update(&mut context.pool(), post_id, &post_form).await?;
+  let updated_post = Post::update(pool, post_id, &post_form).await?;
   plugin_hook_after("local_post_after_update", &post_form);
 
   if let Some(tags) = &data.tags {
-    update_post_tags(&orig_post.post, tags, &context).await?;
+    update_post_tags(pool, &orig_post.post, tags).await?;
   }
 
   NotifyData::new(
