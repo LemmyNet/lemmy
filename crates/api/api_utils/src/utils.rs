@@ -1050,12 +1050,12 @@ pub fn check_comment_depth(comment: &Comment) -> LemmyResult<()> {
 }
 
 pub async fn update_post_tags(
+  pool: &mut DbPool<'_>,
   post: &Post,
   community_tag_ids: &[CommunityTagId],
-  context: &LemmyContext,
 ) -> LemmyResult<()> {
   // validate tags
-  let community_tags = CommunityTag::read_for_community(&mut context.pool(), post.community_id)
+  let community_tags = CommunityTag::read_for_community(pool, post.community_id)
     .await?
     .into_iter()
     .map(|t| t.id)
@@ -1063,7 +1063,7 @@ pub async fn update_post_tags(
   if !community_tags.is_superset(&community_tag_ids.iter().copied().collect()) {
     return Err(LemmyErrorType::TagNotInCommunity.into());
   }
-  PostCommunityTag::update(&mut context.pool(), post, community_tag_ids).await?;
+  PostCommunityTag::update(pool, post, community_tag_ids).await?;
   Ok(())
 }
 
