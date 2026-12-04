@@ -1033,20 +1033,21 @@ pub(crate) async fn mark_post_as_read_v3(
 ) -> LemmyResult<Json<PostResponseV3>> {
   let post_ids: Vec<PostId> = data.post_ids.iter().map(|id| PostId(id.0)).collect();
   let person_id = local_user_view.person.id;
-  if data.read {
-    PostActions::mark_as_read(&mut context.pool(), person_id, &post_ids).await?;
-  } else {
-    PostActions::mark_as_unread(&mut context.pool(), person_id, &post_ids).await?;
-  }
   let last = post_ids.last().copied().ok_or(LemmyErrorType::NoIdGiven)?;
   let form = GetPost {
     id: Some(last),
     comment_id: None,
   };
-  let post = get_post(Query(form), context, Some(local_user_view.clone())).await?;
-  Ok(Json(PostResponseV3 {
-    post_view: convert_post_view(post.0.post_view),
-  }))
+  // get_post marks the post as read, so fetch it before applying the requested read state.
+  let post = get_post(Query(form), context.clone(), Some(local_user_view.clone())).await?;
+  if data.read {
+    PostActions::mark_as_read(&mut context.pool(), person_id, &post_ids).await?;
+  } else {
+    PostActions::mark_as_unread(&mut context.pool(), person_id, &post_ids).await?;
+  }
+  let mut post_view = convert_post_view(post.0.post_view);
+  post_view.read = data.read;
+  Ok(Json(PostResponseV3 { post_view }))
 }
 
 pub(crate) async fn hide_post_v3(
