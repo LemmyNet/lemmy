@@ -165,7 +165,7 @@ impl PersonSavedCombinedQuery {
       let searcher = fuzzy_search(&search_term);
 
       let post_name_filter = post::name.ilike(searcher.clone());
-      let comment_content_filter = post::name.ilike(searcher.clone());
+      let comment_content_filter = comment::content.ilike(searcher.clone());
       query = query.filter(post_name_filter.or(comment_content_filter));
     }
 
@@ -371,6 +371,57 @@ mod tests {
     } else {
       panic!("wrong type");
     }
+
+    cleanup(data, pool).await?;
+
+    Ok(())
+  }
+
+  #[tokio::test]
+  #[serial]
+  async fn test_search() -> LemmyResult<()> {
+    let pool = &build_db_pool_for_tests();
+    let pool = &mut pool.into();
+    let data = init_data(pool).await?;
+
+    let save_sara_comment = CommentSavedForm::new(data.timmy_view.person.id, data.sara_comment.id);
+    CommentActions::save(pool, &save_sara_comment).await?;
+
+    let save_sara_comment_2 =
+      CommentSavedForm::new(data.timmy_view.person.id, data.sara_comment_2.id);
+    CommentActions::save(pool, &save_sara_comment_2).await?;
+
+    let post_save_form = PostSavedForm::new(data.timmy_post.id, data.timmy.id);
+    PostActions::save(pool, &post_save_form).await?;
+
+    let search = |term: &str| PersonSavedCombinedQuery {
+      search_term: Some(term.to_string()),
+      ..Default::default()
+    };
+
+    // Matches comment content only, not the name of the post they belong to
+    let res = search("sara comment prv 2")
+      .list(pool, &data.timmy_view)
+      .await?;
+    assert_eq!(1, res.len());
+    if let PostCommentCombinedView::Comment(v) = &res[0] {
+      assert_eq!(data.sara_comment_2.id, v.comment.id);
+    } else {
+      panic!("wrong type");
+    }
+
+    // Both saved comments contain this, none of the post names do
+    let res = search("sara comment").list(pool, &data.timmy_view).await?;
+    assert_eq!(2, res.len());
+
+    // Matches the saved post by name, and the saved comment on that post
+    let res = search("timmy post prv")
+      .list(pool, &data.timmy_view)
+      .await?;
+    assert_eq!(3, res.len());
+
+    let res = search("nonexistent").list(pool, &data.timmy_view).await?;
+    assert_eq!(0, res.len());
 
     cleanup(data, pool).await?;
 
