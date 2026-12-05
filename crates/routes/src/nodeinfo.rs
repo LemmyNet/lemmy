@@ -48,6 +48,9 @@ async fn node_info(context: web::Data<LemmyContext>) -> Result<HttpResponse, Err
   // Since there are 3 registration options,
   // we need to set open_registrations as true if RegistrationMode is not Closed.
   let open_registrations = Some(site_view.local_site.registration_mode != RegistrationMode::Closed);
+  // we advertise support for vote activity batching
+  let capabilities = vec!["fep-1a11".to_string()];
+
   let json = NodeInfo {
     version: Some("2.1".to_string()),
     software: Some(NodeInfoSoftware {
@@ -71,7 +74,10 @@ async fn node_info(context: web::Data<LemmyContext>) -> Result<HttpResponse, Err
       inbound: Some(vec![]),
       outbound: Some(vec![]),
     }),
-    metadata: Some(HashMap::new()),
+    metadata: Some(HashMap::from([(
+      "capabilities".to_string(),
+      Value::List(capabilities),
+    )])),
   };
 
   Ok(HttpResponse::Ok().json(json))
@@ -101,7 +107,13 @@ pub(crate) struct NodeInfo {
   pub open_registrations: Option<bool>,
   /// These fields are required by the spec for no reason
   pub services: Option<NodeInfoServices>,
-  pub metadata: Option<HashMap<String, String>>,
+  pub metadata: Option<HashMap<String, Value>>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub(crate) enum Value {
+  String(String),
+  List(Vec<String>),
 }
 
 #[derive(Serialize, Deserialize, Debug, Default)]
