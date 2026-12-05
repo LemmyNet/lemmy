@@ -3490,6 +3490,7 @@ dependencies = [
  "lemmy_api_utils",
  "lemmy_db_schema 1.0.0-beta.3",
  "lemmy_db_schema_file",
+ "lemmy_db_views_community_follower_approval",
  "lemmy_db_views_community_moderator",
  "lemmy_db_views_local_user",
  "lemmy_db_views_private_message",
