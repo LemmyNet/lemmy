@@ -228,8 +228,15 @@ pub async fn verify_person_in_community(
   let person = person_id.dereference(context).await?;
   InstanceActions::check_ban(&mut context.pool(), person.id, person.instance_id).await?;
   CommunityPersonBanView::check(&mut context.pool(), person.id, community.id).await?;
-  PendingFollowerView::check_private_community_action(&mut context.pool(), person.id, &community.0)
-    .await
+  if community.0.local {
+    PendingFollowerView::check_private_community_action(
+      &mut context.pool(),
+      person.id,
+      &community.0,
+    )
+    .await?;
+  }
+  Ok(())
 }
 
 /// Fetches the person and community or site to verify their type, then checks if person is banned
