@@ -215,38 +215,22 @@ impl Object for ApubCommunity {
       .err()
       .map(|_| true);
 
-    let form = CommunityUpsertForm {
+    let local = group.id.is_local(context);
+    let mut form = CommunityUpsertForm {
+      ap_id: group.id.clone().into(),
       published_at: group.published,
       updated_at: Some(group.updated),
       deleted: Some(false),
       nsfw: Some(group.sensitive.unwrap_or(false)),
-      ap_id: Some(group.id.clone().into()),
       // May be a local community which is updated by remote mod.
-      local: Some(group.id.is_local(context)),
+      local: Some(local),
       last_refreshed_at: Some(Utc::now()),
       icon: Some(icon),
       banner: Some(banner),
       sidebar: Some(sidebar),
       removed,
       summary: Some(summary),
-      followers_url: group.followers.clone().clone().map(Into::into),
-      inbox_url: Some(
-        group
-          .endpoints
-          .clone()
-          .map(|e| e.shared_inbox)
-          .unwrap_or(group.inbox.clone())
-          .into(),
-      ),
-      moderators_url: Some(
-        group
-          .attributed_to
-          .clone()
-          .clone()
-          .and_then(AttributedTo::url),
-      ),
       posting_restricted_to_mods: group.posting_restricted_to_mods,
-      featured_url: Some(group.featured.clone().clone().map(Into::into)),
       title: Some(title),
       visibility,
       post_upvotes: Some(group.post_upvotes.unwrap_or_default()),
@@ -255,9 +239,25 @@ impl Object for ApubCommunity {
       comment_downvotes: Some(group.comment_downvotes.unwrap_or_default()),
       instance_id,
       name,
-      public_key: Some(group.public_key.public_key_pem.clone()),
       ..Default::default()
     };
+
+    // These fields can only be changed by the origin instance
+    if !local {
+      form.public_key = Some(group.public_key.public_key_pem.clone());
+      form.followers_url = group.followers.clone().map(Into::into);
+      form.inbox_url = Some(
+        group
+          .endpoints
+          .clone()
+          .map(|e| e.shared_inbox)
+          .unwrap_or(group.inbox.clone())
+          .into(),
+      );
+      form.moderators_url = Some(group.attributed_to.clone().and_then(AttributedTo::url));
+      form.featured_url = Some(group.featured.clone().map(Into::into));
+    }
+
     let languages =
       LanguageTag::to_language_id_multiple(group.language.clone(), &mut context.pool()).await?;
 

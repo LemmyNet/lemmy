@@ -86,6 +86,25 @@ pub struct MultiCommunityInsertForm {
   pub following_url: Option<DbUrl>,
 }
 
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(feature = "full", derive(Insertable, AsChangeset))]
+#[cfg_attr(feature = "full", diesel(table_name = multi_community))]
+pub struct MultiCommunityUpsertForm {
+  pub instance_id: InstanceId,
+  pub creator_id: PersonId,
+  pub name: String,
+  pub ap_id: Option<DbUrl>,
+  pub local: Option<bool>,
+  pub title: Option<String>,
+  pub summary: Option<String>,
+  pub sidebar: Option<String>,
+  pub public_key: Option<String>,
+  pub private_key: Option<SensitiveString>,
+  pub inbox_url: Option<DbUrl>,
+  pub following_url: Option<DbUrl>,
+  pub last_refreshed_at: Option<DateTime<Utc>>,
+}
+
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "full", derive(AsChangeset))]
 #[cfg_attr(feature = "full", diesel(table_name = multi_community))]
