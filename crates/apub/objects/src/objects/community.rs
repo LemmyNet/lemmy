@@ -217,6 +217,7 @@ impl Object for ApubCommunity {
 
     let local = group.id.is_local(context);
     let mut form = CommunityUpsertForm {
+      ap_id: group.id.clone().into(),
       published_at: group.published,
       updated_at: Some(group.updated),
       deleted: Some(false),
@@ -243,7 +244,6 @@ impl Object for ApubCommunity {
 
     // These fields can only be changed by the origin instance
     if !local {
-      form.ap_id = Some(group.id.clone().into());
       form.public_key = Some(group.public_key.public_key_pem.clone());
       form.followers_url = group.followers.clone().map(Into::into);
       form.inbox_url = Some(

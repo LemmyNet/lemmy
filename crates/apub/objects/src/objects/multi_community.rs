@@ -26,7 +26,7 @@ use lemmy_api_utils::{
 };
 use lemmy_db_schema::{
   source::{
-    multi_community::{MultiCommunity, MultiCommunityUpsertForm},
+    multi_community::{MultiCommunity, MultiCommunityInsertForm},
     person::Person,
   },
   traits::ApubActor,
@@ -169,26 +169,21 @@ impl Object for ApubMultiCommunity {
       is_valid_display_name(title)?;
     }
 
-    let local = json.id.is_local(context);
-    let mut form = MultiCommunityUpsertForm {
+    let form = MultiCommunityInsertForm {
       creator_id: creator.id,
       instance_id: creator.instance_id,
       name,
-      local: Some(local),
+      ap_id: Some(json.id.into()),
+      local: Some(false),
       title,
       summary,
       sidebar,
+      public_key: json.public_key.public_key_pem,
+      private_key: None,
       inbox_url: Some(json.inbox.into()),
       following_url: Some(json.following.clone().into()),
       last_refreshed_at: Some(Utc::now()),
-      ..Default::default()
     };
-
-    // These fields can only be changed by the origin instance
-    if !local {
-      form.ap_id = Some(json.id.into());
-      form.public_key = Some(json.public_key.public_key_pem);
-    }
 
     let multi = MultiCommunity::upsert(&mut context.pool(), &form)
       .await?
