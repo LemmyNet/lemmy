@@ -32,7 +32,7 @@ pub async fn list_multi_communities(
     listing_type: data.type_,
     sort: data.sort,
     creator_id: data.creator_id,
-    local_user: local_user_view.map(|l| l.local_user).as_ref(),
+    local_user,
     time_range_seconds,
     search_term: data.search_term,
     search_title_only: data.search_title_only,
