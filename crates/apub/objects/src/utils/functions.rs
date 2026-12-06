@@ -268,16 +268,18 @@ pub async fn append_attachments_to_content(
   let mut content = content;
   // Don't modify if there's no attachments
   if !attachments.is_empty() {
-    content += "\n";
+    content.push('\n');
     for attachment in attachments {
       // fep-8967 puts links in the attachments collection to federate metadata,
-      // so we don't append them to avoid duplicating links.
+      // so we don't append them to avoid duplicating links:
+      // https://fediverse.codeberg.page/fep/fep/8967/
       if content.contains(attachment.clone().url().as_str()) {
         continue;
       }
 
       if let Ok(attachment) = attachment.as_markdown(context).await {
-        content = content + "\n" + &attachment;
+        content.push('\n');
+        content.push_str(&attachment);
       }
     }
   }
