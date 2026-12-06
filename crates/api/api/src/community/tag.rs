@@ -94,6 +94,12 @@ pub async fn edit_community_tag(
   };
 
   let tag = CommunityTag::update(&mut context.pool(), data.tag_id, &tag_form).await?;
+
+  ActivityChannel::submit_activity(
+    SendActivityData::UpdateCommunity(local_user_view.person.clone(), community),
+    &context,
+  )?;
+
   Ok(Json(tag))
 }
 

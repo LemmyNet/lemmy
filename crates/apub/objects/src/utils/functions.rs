@@ -22,11 +22,10 @@ use lemmy_db_views_community_moderator::CommunityPersonBanView;
 use lemmy_db_views_site::SiteView;
 use lemmy_diesel_utils::connection::DbPool;
 use lemmy_utils::{
-  CACHE_DURATION_FEDERATION,
   CacheLock,
+  build_long_cache,
   error::{LemmyError, LemmyResult, UntranslatedError},
 };
-use moka::future::Cache;
 use std::sync::{Arc, LazyLock};
 use url::Url;
 
@@ -60,7 +59,7 @@ pub fn read_from_string_or_source_opt(
     .map(|content| read_from_string_or_source(content, media_type, source))
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct LocalSiteData {
   local_site: Option<LocalSite>,
   allowed_instances: Vec<Instance>,
@@ -72,12 +71,7 @@ pub async fn local_site_data_cached(pool: &mut DbPool<'_>) -> LemmyResult<Arc<Lo
   // multiple times. This causes a huge number of database reads if we hit the db directly. So we
   // cache these values for a short time, which will already make a huge difference and ensures that
   // changes take effect quickly.
-  static CACHE: CacheLock<Arc<LocalSiteData>> = LazyLock::new(|| {
-    Cache::builder()
-      .max_capacity(1)
-      .time_to_live(CACHE_DURATION_FEDERATION)
-      .build()
-  });
+  static CACHE: CacheLock<Arc<LocalSiteData>> = LazyLock::new(build_long_cache);
   Ok(
     Box::pin(CACHE
       .try_get_with((), async {

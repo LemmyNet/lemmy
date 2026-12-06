@@ -2,6 +2,7 @@ use super::convert_published_time;
 use crate::community_use_pending;
 use activitypub_federation::config::Data;
 use actix_web::web::Json;
+use diesel_async::AsyncConnection;
 use lemmy_api_utils::{
   build_response::build_post_response,
   context::LemmyContext,
@@ -29,9 +30,9 @@ use lemmy_db_views_community_moderator::CommunityModeratorView;
 use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_post::api::{CreatePost, PostResponse};
 use lemmy_db_views_site::SiteView;
-use lemmy_diesel_utils::{traits::Crud, utils::diesel_url_create};
+use lemmy_diesel_utils::{connection::get_conn, traits::Crud, utils::diesel_url_create};
 use lemmy_utils::{
-  error::LemmyResult,
+  error::{LemmyError, LemmyResult},
   utils::{
     slurs::check_slurs,
     validation::{
@@ -50,7 +51,9 @@ pub async fn create_post(
   local_user_view: LocalUserView,
 ) -> LemmyResult<Json<PostResponse>> {
   honeypot_check(&data.honeypot)?;
-  let local_site = SiteView::read_local(&mut context.pool()).await?.local_site;
+  let pool = &mut context.pool();
+  let local_site = SiteView::read_local(pool).await?.local_site;
+  let person_id = local_user_view.person.id;
 
   let slur_regex = slur_regex(&context).await?;
   check_slurs(&data.name, &slur_regex)?;
@@ -88,14 +91,14 @@ pub async fn create_post(
   }
 
   let community_view = CommunityView::read(
-    &mut context.pool(),
+    pool,
     data.community_id,
     Some(&local_user_view.local_user),
     false,
   )
   .await?;
   let community = &community_view.community;
-  check_community_user_action(&local_user_view, community, &mut context.pool()).await?;
+  check_community_user_action(&local_user_view, community, pool).await?;
 
   // Ensure that all posts in NSFW communities are marked as NSFW
   let nsfw = if community.nsfw {
@@ -106,12 +109,7 @@ pub async fn create_post(
 
   if community.posting_restricted_to_mods {
     let community_id = data.community_id;
-    CommunityModeratorView::check_is_community_moderator(
-      &mut context.pool(),
-      community_id,
-      local_user_view.local_user.person_id,
-    )
-    .await?;
+    CommunityModeratorView::check_is_community_moderator(pool, community_id, person_id).await?;
   }
 
   let scheduled_publish_time_at =
@@ -132,20 +130,31 @@ pub async fn create_post(
   };
 
   post_form = plugin_hook_before("local_post_before_create", post_form).await?;
-  validate_post_language(
-    &mut context.pool(),
-    post_form.language_id,
-    data.community_id,
-  )
-  .await?;
+  validate_post_language(pool, post_form.language_id, data.community_id).await?;
 
-  let inserted_post = Post::create(&mut context.pool(), &post_form).await?;
+  // Create post, tags, like, and mark as read in a transaction
+  let conn = &mut get_conn(pool).await?;
+  let inserted_post = conn
+    .transaction::<Post, LemmyError, _>(async |conn| {
+      let conn = &mut conn.into();
+      let inserted_post = Post::create(conn, &post_form).await?;
+
+      // Update tags
+      if let Some(tags) = &data.tags {
+        update_post_tags(conn, &inserted_post, tags).await?;
+      }
+
+      // They like their own post by default
+      let like_form = PostLikeForm::new(inserted_post.id, person_id, Some(true));
+      PostActions::like(conn, &like_form).await?;
+
+      // Mark it as read
+      PostActions::mark_as_read(conn, person_id, &[inserted_post.id]).await?;
+      Ok(inserted_post)
+    })
+    .await?;
 
   plugin_hook_after("local_post_after_create", &inserted_post);
-
-  if let Some(tags) = &data.tags {
-    update_post_tags(&inserted_post, tags, &context).await?;
-  }
 
   let community_id = community.id;
   let federate_post = if scheduled_publish_time_at.is_none() {
@@ -161,13 +170,6 @@ pub async fn create_post(
   )
   .await?;
 
-  // They like their own post by default
-  let person_id = local_user_view.person.id;
-  let post_id = inserted_post.id;
-  let like_form = PostLikeForm::new(post_id, person_id, Some(true));
-
-  PostActions::like(&mut context.pool(), &like_form).await?;
-
   NotifyData {
     do_send_email: !local_site.email_notifications_disabled,
     ..NotifyData::new(
@@ -178,7 +180,5 @@ pub async fn create_post(
   }
   .send(&context);
 
-  PostActions::mark_as_read(&mut context.pool(), person_id, &[post_id]).await?;
-
-  build_post_response(&context, community_id, local_user_view, post_id).await
+  build_post_response(&context, community_id, local_user_view, inserted_post.id).await
 }

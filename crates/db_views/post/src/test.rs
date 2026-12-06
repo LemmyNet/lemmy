@@ -2085,6 +2085,32 @@ async fn post_listing_private_community(data: &mut Data) -> LemmyResult<()> {
   assert!(post_view.is_ok());
   data.tegan.local_user.admin = false;
 
+  // Pending follow does not grant read access
+  let follow_form = CommunityFollowerForm::new(
+    data.community.id,
+    data.bot.person.id,
+    CommunityFollowerState::Pending,
+  );
+  CommunityActions::follow(pool, &follow_form).await?;
+
+  let read_post_listing = PostQuery {
+    community_id: Some(data.community.id),
+    local_user: Some(&data.bot.local_user),
+    ..Default::default()
+  }
+  .list(pool, &data.site, &data.local_site)
+  .await?;
+  assert_eq!(0, read_post_listing.len());
+  let post_view = PostView::read(
+    pool,
+    data.post.id,
+    Some(&data.bot.local_user),
+    data.instance.id,
+    false,
+  )
+  .await;
+  assert!(post_view.is_err());
+
   // User can view after following
   let follow_form = CommunityFollowerForm::new(
     data.community.id,
