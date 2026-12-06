@@ -24,7 +24,6 @@ pub async fn list_multi_communities(
 
   check_private_instance(&local_user_view, &local_site)?;
 
-  // Override a zero time range to None
   let time_range_seconds =
     time_range_seconds_with_default(data.time_range_seconds, local_user, &local_site);
 
