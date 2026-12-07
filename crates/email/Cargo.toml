@@ -14,7 +14,6 @@ rust-version.workspace = true
 name = "lemmy_email"
 path = "src/lib.rs"
 doctest = false
-test = false
 
 [lints]
 workspace = true
