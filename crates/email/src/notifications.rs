@@ -35,13 +35,36 @@ pub enum NotificationEmailData<'a> {
   },
 }
 
+/// Banned users don't get notification emails, except for the ban itself.
+fn should_send_email(
+  banned: bool,
+  send_notifications_to_email: bool,
+  data: &NotificationEmailData,
+) -> bool {
+  if !send_notifications_to_email {
+    return false;
+  }
+  if let NotificationEmailData::ModAction {
+    kind: ModlogKind::AdminBan,
+    ..
+  } = data
+  {
+    return true;
+  }
+  !banned
+}
+
 pub fn send_notification_email(
   local_user_view: LocalUserView,
   link: DbUrl,
   data: NotificationEmailData,
   settings: &'static Settings,
 ) {
-  if local_user_view.banned || !local_user_view.local_user.send_notifications_to_email {
+  if !should_send_email(
+    local_user_view.banned,
+    local_user_view.local_user.send_notifications_to_email,
+    &data,
+  ) {
     return;
   }
 
@@ -149,5 +172,34 @@ pub fn send_notification_email(
       body,
       settings,
     );
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::{NotificationEmailData, should_send_email};
+  use lemmy_db_schema_file::enums::ModlogKind;
+
+  #[test]
+  fn banned_user_only_gets_ban_email() {
+    let ban = NotificationEmailData::ModAction {
+      kind: ModlogKind::AdminBan,
+      reason: Some("spam"),
+      is_revert: false,
+    };
+    assert!(should_send_email(true, true, &ban));
+    assert!(should_send_email(false, true, &ban));
+    // Users who disabled email notifications still get nothing
+    assert!(!should_send_email(true, false, &ban));
+    assert!(!should_send_email(false, false, &ban));
+
+    // Other mod actions, eg content removal after the ban, are not sent to banned users
+    let remove_post = NotificationEmailData::ModAction {
+      kind: ModlogKind::ModRemovePost,
+      reason: Some("spam"),
+      is_revert: false,
+    };
+    assert!(!should_send_email(true, true, &remove_post));
+    assert!(should_send_email(false, true, &remove_post));
   }
 }
