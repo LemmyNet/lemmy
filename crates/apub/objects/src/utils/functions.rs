@@ -260,21 +260,41 @@ pub fn verify_visibility(to: &[Url], cc: &[Url], community: &ApubCommunity) -> L
   }
 }
 
-pub async fn append_attachments_to_comment(
+pub async fn append_attachments_to_content(
   content: String,
   attachments: &[Attachment],
   context: &Data<LemmyContext>,
-) -> LemmyResult<String> {
+) -> String {
   let mut content = content;
-  // Don't modify comments with no attachments
+  // Don't modify if there's no attachments
   if !attachments.is_empty() {
-    content += "\n";
+    content.push('\n');
     for attachment in attachments {
-      content = content + "\n" + &attachment.as_markdown(context).await?;
+      // fep-8967 puts links in the attachments collection to federate metadata,
+      // so we don't append them to avoid duplicating links:
+      // https://fediverse.codeberg.page/fep/fep/8967/
+      if content.contains(attachment.clone().url().as_str()) {
+        continue;
+      }
+
+      if let Ok(attachment) = attachment.as_markdown(context).await {
+        content.push('\n');
+        content.push_str(&attachment);
+      }
     }
   }
 
-  Ok(content)
+  content
+}
+
+pub async fn append_attachments_to_content_opt(
+  content: Option<String>,
+  attachments: &[Attachment],
+  context: &Data<LemmyContext>,
+) -> Option<String> {
+  let content =
+    append_attachments_to_content(content.unwrap_or_default(), attachments, context).await;
+  Some(content).filter(|s| !s.is_empty())
 }
 
 pub fn community_visibility(group: &Group) -> CommunityVisibility {
