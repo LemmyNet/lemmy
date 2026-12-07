@@ -109,7 +109,7 @@ impl ActivityHandler for UpdateCommunity {
 
     // These fields can only be changed by the origin instance
     if !community.local {
-      form.actor_id= Some(self.object.id.into());
+      form.actor_id = Some(self.object.id.into());
       form.public_key = Some(self.object.public_key.public_key_pem);
       form.followers_url = self.object.followers.map(Into::into);
       form.inbox_url = Some(self.object.inbox.into());

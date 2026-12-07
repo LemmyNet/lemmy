@@ -17,7 +17,10 @@ use crate::{
   },
 };
 use activitypub_federation::{
-  config::Data, kinds::{activity::AnnounceType, public}, protocol::verification::verify_urls_match, traits::{ActivityHandler, Actor}
+  config::Data,
+  kinds::{activity::AnnounceType, public},
+  protocol::verification::verify_urls_match,
+  traits::{ActivityHandler, Actor},
 };
 use lemmy_api_common::context::LemmyContext;
 use lemmy_db_schema::{
