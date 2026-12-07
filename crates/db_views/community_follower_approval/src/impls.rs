@@ -191,10 +191,14 @@ impl PendingFollowerView {
     }
     let conn = &mut get_conn(pool).await?;
     select(exists(
-      Self::joins()
+      community_actions::table
         .filter(community_actions::community_id.eq(community.id))
         .filter(community_actions::person_id.eq(from_person_id))
-        .filter(community_actions::follow_state.eq(CommunityFollowerState::Accepted)),
+        .filter(
+          community_actions::follow_state
+            .eq(CommunityFollowerState::Accepted)
+            .or(community_actions::became_moderator_at.is_not_null()),
+        ),
     ))
     .get_result::<bool>(conn)
     .await?

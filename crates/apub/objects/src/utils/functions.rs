@@ -18,6 +18,7 @@ use lemmy_db_schema::source::{
   local_site::LocalSite,
 };
 use lemmy_db_schema_file::enums::{ActorType, CommunityVisibility};
+use lemmy_db_views_community_follower_approval::PendingFollowerView;
 use lemmy_db_views_community_moderator::CommunityPersonBanView;
 use lemmy_db_views_site::SiteView;
 use lemmy_diesel_utils::connection::DbPool;
@@ -220,7 +221,16 @@ pub async fn verify_person_in_community(
 ) -> LemmyResult<()> {
   let person = person_id.dereference(context).await?;
   InstanceActions::check_ban(&mut context.pool(), person.id, person.instance_id).await?;
-  CommunityPersonBanView::check(&mut context.pool(), person.id, community.id).await
+  CommunityPersonBanView::check(&mut context.pool(), person.id, community.id).await?;
+  if community.0.local {
+    PendingFollowerView::check_private_community_action(
+      &mut context.pool(),
+      person.id,
+      &community.0,
+    )
+    .await?;
+  }
+  Ok(())
 }
 
 /// Fetches the person and community or site to verify their type, then checks if person is banned
