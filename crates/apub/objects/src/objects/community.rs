@@ -19,6 +19,7 @@ use activitypub_federation::{
   protocol::{values::MediaTypeHtml, verification::verify_domains_match},
   traits::{Actor, Object},
 };
+use anyhow::Context as _;
 use chrono::{DateTime, Utc};
 use lemmy_api_utils::{
   context::LemmyContext,
@@ -217,11 +218,11 @@ impl Object for ApubCommunity {
 
     let local = group.id.is_local(context);
     let mut form = CommunityUpsertForm {
-      ap_id: Some(group.id.clone().into()),
       published_at: group.published,
       updated_at: Some(group.updated),
       deleted: Some(false),
       nsfw: Some(group.sensitive.unwrap_or(false)),
+      ap_id: Some(group.id.clone().into()),
       // May be a local community which is updated by remote mod.
       local: Some(local),
       last_refreshed_at: Some(Utc::now()),
@@ -230,7 +231,24 @@ impl Object for ApubCommunity {
       sidebar: Some(sidebar),
       removed,
       summary: Some(summary),
+      followers_url: group.followers.clone().clone().map(Into::into),
+      inbox_url: Some(
+        group
+          .endpoints
+          .clone()
+          .map(|e| e.shared_inbox)
+          .unwrap_or(group.inbox.clone())
+          .into(),
+      ),
+      moderators_url: Some(
+        group
+          .attributed_to
+          .clone()
+          .clone()
+          .and_then(AttributedTo::url),
+      ),
       posting_restricted_to_mods: group.posting_restricted_to_mods,
+      featured_url: Some(group.featured.clone().clone().map(Into::into)),
       title: Some(title),
       visibility,
       post_upvotes: Some(group.post_upvotes.unwrap_or_default()),
@@ -239,23 +257,20 @@ impl Object for ApubCommunity {
       comment_downvotes: Some(group.comment_downvotes.unwrap_or_default()),
       instance_id,
       name,
+      public_key: Some(group.public_key.public_key_pem.clone()),
       ..Default::default()
     };
 
-    // These fields can only be changed by the origin instance
-    if !local {
-      form.public_key = Some(group.public_key.public_key_pem.clone());
-      form.followers_url = group.followers.clone().map(Into::into);
-      form.inbox_url = Some(
-        group
-          .endpoints
-          .clone()
-          .map(|e| e.shared_inbox)
-          .unwrap_or(group.inbox.clone())
-          .into(),
-      );
-      form.moderators_url = Some(group.attributed_to.clone().and_then(AttributedTo::url));
-      form.featured_url = Some(group.featured.clone().map(Into::into));
+    // Don't let a remote instance overwrite any of these.
+    if local {
+      let community = Community::read_from_apub_id(&mut context.pool(), &group.id.clone().into())
+        .await?
+        .context("community not found")?;
+      form.public_key = Some(community.public_key);
+      form.followers_url = community.followers_url;
+      form.inbox_url = Some(community.inbox_url);
+      form.moderators_url = Some(community.moderators_url);
+      form.featured_url = Some(community.featured_url);
     }
 
     let languages =
