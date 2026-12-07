@@ -59,7 +59,7 @@ pub async fn create_multi_community_entry(
       );
       CommunityActions::follow(&mut context.pool(), &form).await?;
       ActivityChannel::submit_activity(
-        SendActivityData::FollowCommunity(community, local_user_view.person.clone(), true),
+        SendActivityData::FollowCommunity(community, multicomm_follower, true),
         &context,
       )?;
     }
