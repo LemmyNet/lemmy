@@ -31,6 +31,7 @@ variables:
             "diesel.toml",
             ".gitmodules",
           ]
+    - event: manual
 
 steps:
   prepare_repo:
@@ -47,14 +48,14 @@ steps:
     commands:
       - prettier -c . '!**/volumes' '!**/dist' '!target' '!**/translations' '!api_tests/pnpm-lock.yaml'
     when:
-      - event: pull_request
+      - event: [pull_request, manual]
 
   toml_fmt:
     image: tamasfe/taplo:0.8.1
     commands:
       - taplo format --check
     when:
-      - event: pull_request
+      - event: [pull_request, manual]
 
   sql_fmt:
     image: debian:bookworm
@@ -63,7 +64,7 @@ steps:
       - apt-get --yes --no-install-recommends --no-install-suggests install pgformatter
       - ./scripts/sql_format_check.sh
     when:
-      - event: pull_request
+      - event: [pull_request, manual]
 
   cargo_fmt:
     image: *rust_nightly_image
@@ -74,7 +75,7 @@ steps:
       - rustup component add rustfmt --toolchain nightly
       - cargo +nightly fmt -- --check
     when:
-      - event: pull_request
+      - event: [pull_request, manual]
 
   cargo_machete:
     image: *rust_nightly_image
@@ -83,7 +84,7 @@ steps:
       - cargo binstall -y cargo-machete
       - cargo machete
     when:
-      - event: pull_request
+      - event: [pull_request, manual]
 
   ignored_files:
     image: alpine:3
@@ -92,7 +93,7 @@ steps:
       - IGNORED=$(git ls-files --cached -i --exclude-standard)
       - if [[ "$IGNORED" ]]; then echo "Ignored files present:\n$IGNORED\n"; exit 1; fi
     when:
-      - event: pull_request
+      - event: [pull_request, manual]
 
   # make sure api builds with default features (used by other crates relying on lemmy api)
   check_api_common_default_features:
@@ -238,7 +239,7 @@ steps:
       - cat target/log/lemmy_*.out || true
       - "# If you can't see all output, then use the download button"
     when:
-      - event: pull_request
+      - event: [pull_request, manual]
         status: [failure]
 
   publish_release_docker:
