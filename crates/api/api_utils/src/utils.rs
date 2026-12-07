@@ -18,6 +18,7 @@ use lemmy_db_schema::{
     local_site::LocalSite,
     local_site_rate_limit::LocalSiteRateLimit,
     local_site_url_blocklist::LocalSiteUrlBlocklist,
+    local_user::LocalUser,
     login_token::LoginToken,
     modlog::{Modlog, ModlogInsertForm},
     oauth_account::OAuthAccount,
@@ -32,7 +33,15 @@ use lemmy_db_schema::{
 use lemmy_db_schema_file::{
   InstanceId,
   PersonId,
-  enums::{CommunityFollowerState, ImageMode, RegistrationMode, VoteSettings},
+  enums::{
+    CommentSortType,
+    CommunityFollowerState,
+    ImageMode,
+    ListingType,
+    PostSortType,
+    RegistrationMode,
+    VoteSettings,
+  },
   newtypes::{CommunityId, CommunityTagId, ModlogId, PostId, PostOrCommentId},
 };
 use lemmy_db_views_community_follower_approval::PendingFollowerView;
@@ -1065,6 +1074,88 @@ pub async fn update_post_tags(
   }
   PostCommunityTag::update(pool, post, community_tag_ids).await?;
   Ok(())
+}
+
+/// Returns default listing type, depending if the query is for frontpage or community.
+pub fn listing_type_with_default(
+  type_: Option<ListingType>,
+  local_user: Option<&LocalUser>,
+  local_site: &LocalSite,
+  community_id: Option<CommunityId>,
+) -> ListingType {
+  // On frontpage use listing type from param or admin configured default
+  if community_id.is_none() {
+    type_.unwrap_or(
+      local_user
+        .map(|u| u.default_listing_type)
+        .unwrap_or(local_site.default_post_listing_type),
+    )
+  } else {
+    // inside of community show everything
+    ListingType::All
+  }
+}
+
+/// Returns a default instance-level post sort type, if none is given by the user.
+/// Order is type, local user default, then site default.
+pub fn post_sort_type_with_default(
+  type_: Option<PostSortType>,
+  local_user: Option<&LocalUser>,
+  local_site: &LocalSite,
+) -> PostSortType {
+  type_.unwrap_or(
+    local_user
+      .map(|u| u.default_post_sort_type)
+      .unwrap_or(local_site.default_post_sort_type),
+  )
+}
+
+/// Returns a default post_time_range.
+/// Order is the given, then local user default, then site default.
+/// If zero is given, then the output is None.
+pub fn time_range_seconds_with_default(
+  secs: Option<i32>,
+  local_user: Option<&LocalUser>,
+  local_site: &LocalSite,
+) -> Option<i32> {
+  let out = secs
+    .or(local_user.and_then(|u| u.default_post_time_range_seconds))
+    .or(local_site.default_post_time_range_seconds);
+
+  // A zero is an override to None
+  if out.is_some_and(|o| o == 0) {
+    None
+  } else {
+    out
+  }
+}
+
+/// Returns a default instance-level comment sort type, if none is given by the user.
+/// Order is type, local user default, then site default.
+pub fn comment_sort_type_with_default(
+  type_: Option<CommentSortType>,
+  local_user: Option<&LocalUser>,
+  local_site: &LocalSite,
+) -> CommentSortType {
+  type_.unwrap_or(
+    local_user
+      .map(|u| u.default_comment_sort_type)
+      .unwrap_or(local_site.default_comment_sort_type),
+  )
+}
+
+/// Returns a default page fetch limit.
+/// Order is the given, then local user default, then site default.
+pub fn fetch_limit_with_default(
+  limit: Option<i64>,
+  local_user: Option<&LocalUser>,
+  local_site: &LocalSite,
+) -> i64 {
+  limit.unwrap_or(
+    local_user
+      .map(|u| i64::from(u.default_items_per_page))
+      .unwrap_or(i64::from(local_site.default_items_per_page)),
+  )
 }
 
 #[cfg(test)]
