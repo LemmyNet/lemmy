@@ -30,6 +30,7 @@ const ACTOR_NAME_MAX_LENGTH: usize = 20;
 const DISPLAY_NAME_MIN_LENGTH: usize = 2;
 pub const DISPLAY_NAME_MAX_LENGTH: usize = 50;
 const POST_TITLE_MAX_LENGTH: usize = 200;
+pub const INSTANCE_SOFTWARE_MAX_LENGTH: usize = 255;
 
 fn has_newline(name: &str) -> bool {
   name.contains('\n')

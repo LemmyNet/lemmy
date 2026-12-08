@@ -54,14 +54,11 @@ use lemmy_diesel_utils::{
 use lemmy_utils::{
   DB_BATCH_SIZE,
   error::{LemmyErrorType, LemmyResult},
-  utils::validation::truncate_for_db,
+  utils::validation::{INSTANCE_SOFTWARE_MAX_LENGTH, truncate_for_db},
 };
 use std::time::Duration;
 use tracing::{info, warn};
 use url::Url;
-
-/// Max length of the `instance.software` and `instance.version` db columns.
-const INSTANCE_SOFTWARE_MAX_LENGTH: usize = 255;
 
 /// Schedules various cleanup tasks for lemmy in a background thread
 pub async fn setup(context: Data<LemmyContext>) -> LemmyResult<()> {
