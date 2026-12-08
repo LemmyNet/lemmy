@@ -19,6 +19,7 @@ use activitypub_federation::{
   protocol::{values::MediaTypeHtml, verification::verify_domains_match},
   traits::{Actor, Object},
 };
+use anyhow::Context as _;
 use chrono::{DateTime, Utc};
 use lemmy_api_utils::{
   context::LemmyContext,
@@ -216,27 +217,7 @@ impl Object for ApubCommunity {
       .map(|_| true);
 
     let local = group.id.is_local(context);
-
-    // Don't let a remote instance overwrite any of these fields.
-    let (followers_url, inbox_url, moderators_url, featured_url) = if local {
-      (None, None, None, None)
-    } else {
-      (
-        Some(group.followers.clone().map(Into::into)),
-        Some(
-          group
-            .endpoints
-            .clone()
-            .map(|e| e.shared_inbox)
-            .unwrap_or(group.inbox.clone())
-            .into(),
-        ),
-        Some(group.attributed_to.clone().and_then(AttributedTo::url)),
-        Some(group.featured.clone().map(Into::into)),
-      )
-    };
-
-    let form = CommunityUpsertForm {
+    let mut form = CommunityUpsertForm {
       published_at: group.published,
       updated_at: Some(group.updated),
       deleted: Some(false),
@@ -244,14 +225,30 @@ impl Object for ApubCommunity {
       ap_id: Some(group.id.clone().into()),
       // May be a local community which is updated by remote mod.
       local: Some(local),
-      local_removed: None,
       last_refreshed_at: Some(Utc::now()),
       icon: Some(icon),
       banner: Some(banner),
       sidebar: Some(sidebar),
       removed,
       summary: Some(summary),
+      followers_url: group.followers.clone().clone().map(Into::into),
+      inbox_url: Some(
+        group
+          .endpoints
+          .clone()
+          .map(|e| e.shared_inbox)
+          .unwrap_or(group.inbox.clone())
+          .into(),
+      ),
+      moderators_url: Some(
+        group
+          .attributed_to
+          .clone()
+          .clone()
+          .and_then(AttributedTo::url),
+      ),
       posting_restricted_to_mods: group.posting_restricted_to_mods,
+      featured_url: Some(group.featured.clone().clone().map(Into::into)),
       title: Some(title),
       visibility,
       post_upvotes: Some(group.post_upvotes.unwrap_or_default()),
@@ -260,13 +257,21 @@ impl Object for ApubCommunity {
       comment_downvotes: Some(group.comment_downvotes.unwrap_or_default()),
       instance_id,
       name,
-      followers_url,
-      inbox_url,
-      moderators_url,
-      featured_url,
-      public_key: group.public_key.public_key_pem.clone(),
-      private_key: None,
+      public_key: Some(group.public_key.public_key_pem.clone()),
+      ..Default::default()
     };
+
+    // Don't let a remote instance overwrite any of these.
+    if local {
+      let community = Community::read_from_apub_id(&mut context.pool(), &group.id.clone().into())
+        .await?
+        .context("community not found")?;
+      form.public_key = Some(community.public_key);
+      form.followers_url = community.followers_url;
+      form.inbox_url = Some(community.inbox_url);
+      form.moderators_url = Some(community.moderators_url);
+      form.featured_url = Some(community.featured_url);
+    }
 
     let languages =
       LanguageTag::to_language_id_multiple(group.language.clone(), &mut context.pool()).await?;
