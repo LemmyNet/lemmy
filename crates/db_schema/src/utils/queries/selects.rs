@@ -1,15 +1,16 @@
 use crate::{Person1AliasAllColumnsTuple, Person2AliasAllColumnsTuple};
 use diesel::{
+  AggregateExpressionMethods,
   BoolExpressionMethods,
   ExpressionMethods,
   NullableExpressionMethods,
   PgExpressionMethods,
   QueryDsl,
-  dsl::{case_when, not},
+  dsl::{case_when, not, sql},
   expression::SqlLiteral,
   helper_types::Nullable,
   query_source::AliasedField,
-  sql_types::{Json, Timestamptz},
+  sql_types::{Record, Timestamptz},
 };
 use lemmy_db_schema_file::{
   aliases::{
@@ -36,7 +37,7 @@ use lemmy_db_schema_file::{
     post_community_tag,
   },
 };
-use lemmy_diesel_utils::utils::functions::{coalesce_2_nullable, coalesce_3_nullable};
+use lemmy_diesel_utils::utils::functions::{coalesce_2_nullable, coalesce_3_nullable, json_agg};
 
 /// Checks that the creator_local_user is an admin.
 #[diesel::dsl::auto_type]
@@ -306,11 +307,14 @@ pub fn post_select_remove_deletes() -> _ {
   )
 }
 
+type CommunityTagsJsonAggType =
+  json_agg<Record<community_tag::SqlType>, SqlLiteral<Record<community_tag::SqlType>>>;
+
 #[diesel::dsl::auto_type]
 // Gets the post community tags set on a specific post.
 pub fn post_community_tags_fragment() -> _ {
-  let sel: SqlLiteral<Json> =
-    diesel::dsl::sql::<diesel::sql_types::Json>("json_agg(community_tag.*)");
+  let sel: CommunityTagsJsonAggType =
+    json_agg(sql::<Record<community_tag::SqlType>>("community_tag"));
   post_community_tag::table
     .inner_join(community_tag::table)
     .select(sel)
@@ -322,10 +326,15 @@ pub fn post_community_tags_fragment() -> _ {
 #[diesel::dsl::auto_type]
 /// Gets the tags available within a specific community
 pub fn community_tags_fragment() -> _ {
-  let sel: SqlLiteral<Json> =
-    diesel::dsl::sql::<diesel::sql_types::Json>("json_agg(community_tag.*)");
+  let sel: CommunityTagsJsonAggType =
+    json_agg(sql::<Record<community_tag::SqlType>>("community_tag"));
+
   community_tag::table
-    .select(sel)
+    .select(
+      sel
+        // Order by deleted last, then id
+        .aggregate_order((community_tag::deleted, community_tag::id)),
+    )
     .filter(community_tag::community_id.eq(community::id))
     .filter(
       community_tag::deleted

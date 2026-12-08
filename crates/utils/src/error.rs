@@ -19,7 +19,6 @@ pub enum LemmyErrorType {
   NotAnAdmin,
   CantBlockYourself,
   CantNoteYourself,
-  CantBlockAdmin,
   PasswordsDoNotMatch,
   EmailNotVerified,
   EmailRequired,
@@ -79,7 +78,6 @@ pub enum LemmyErrorType {
   InvalidBodyField,
   BioLengthOverflow,
   AltTextLengthOverflow,
-  CouldntParseTotpSecret,
   CouldntGenerateTotp,
   MissingTotpToken,
   MissingTotpSecret,
@@ -110,6 +108,7 @@ pub enum LemmyErrorType {
   UrlLengthOverflow,
   OauthAuthorizationInvalid,
   OauthIdClaimMissing,
+  OauthUsernameClaimMissing,
   OauthTokenRequestSendFailed,
   OauthTokenRequestErrorStatus,
   OauthTokenResponseParseFailed,
@@ -162,7 +161,6 @@ pub enum UntranslatedError {
   InvalidFollow(String),
   PurgeInvalidImageUrl,
   Unreachable,
-  CouldntSendWebmention,
   VoteNotAllowed,
   /// A remote community sent an activity to us, but actually no local user follows the community
   /// so the activity was rejected.

@@ -14,17 +14,13 @@ use lemmy_api_utils::{
     check_nsfw_allowed,
     get_url_blocklist,
     process_markdown_opt,
-    send_webmention,
     slur_regex,
     update_post_tags,
   },
 };
 use lemmy_db_schema::{
   impls::actor_language::validate_post_language,
-  source::{
-    community::Community,
-    post::{Post, PostUpdateForm},
-  },
+  source::post::{Post, PostUpdateForm},
 };
 use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_post::{
@@ -56,7 +52,8 @@ pub async fn edit_post(
   context: Data<LemmyContext>,
   local_user_view: LocalUserView,
 ) -> LemmyResult<Json<PostResponse>> {
-  let local_site = SiteView::read_local(&mut context.pool()).await?.local_site;
+  let pool = &mut context.pool();
+  let local_site = SiteView::read_local(pool).await?.local_site;
   let local_instance_id = local_user_view.person.instance_id;
   let url = diesel_url_update(data.url.as_deref())?;
 
@@ -106,7 +103,7 @@ pub async fn edit_post(
 
   let post_id = data.post_id;
   let orig_post = PostView::read(
-    &mut context.pool(),
+    pool,
     post_id,
     Some(&local_user_view.local_user),
     local_instance_id,
@@ -120,7 +117,7 @@ pub async fn edit_post(
     data.nsfw
   };
 
-  check_community_user_action(&local_user_view, &orig_post.community, &mut context.pool()).await?;
+  check_community_user_action(&local_user_view, &orig_post.community, pool).await?;
 
   // Verify that only the creator can edit
   if !Post::is_post_creator(local_user_view.person.id, orig_post.post.creator_id) {
@@ -154,19 +151,14 @@ pub async fn edit_post(
     ..Default::default()
   };
   post_form = plugin_hook_before("local_post_before_update", post_form).await?;
-  validate_post_language(
-    &mut context.pool(),
-    post_form.language_id,
-    orig_post.post.community_id,
-  )
-  .await?;
+  validate_post_language(pool, post_form.language_id, orig_post.post.community_id).await?;
 
   let post_id = data.post_id;
-  let updated_post = Post::update(&mut context.pool(), post_id, &post_form).await?;
+  let updated_post = Post::update(pool, post_id, &post_form).await?;
   plugin_hook_after("local_post_after_update", &post_form);
 
   if let Some(tags) = &data.tags {
-    update_post_tags(&orig_post.post, tags, &context).await?;
+    update_post_tags(pool, &orig_post.post, tags).await?;
   }
 
   NotifyData::new(
@@ -176,15 +168,13 @@ pub async fn edit_post(
   )
   .send(&context);
 
-  // send out federation/webmention if necessary
+  // send out federation if necessary
   match (
     orig_post.post.scheduled_publish_time_at,
     data.scheduled_publish_time_at,
   ) {
-    // schedule was removed, send create activity and webmention
+    // schedule was removed, send create activity
     (Some(_), None) => {
-      let community = Community::read(&mut context.pool(), orig_post.community.id).await?;
-      send_webmention(updated_post.clone(), &community, context.clone());
       generate_post_link_metadata(
         updated_post.clone(),
         custom_thumbnail.flatten().map(Into::into),

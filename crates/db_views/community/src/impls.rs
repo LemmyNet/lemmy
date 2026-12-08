@@ -307,6 +307,8 @@ impl MultiCommunityQuery<'_> {
   pub async fn list(self, pool: &mut DbPool<'_>) -> LemmyResult<PagedResponse<MultiCommunityView>> {
     use lemmy_db_schema::{MultiCommunityListingType::*, MultiCommunitySortType::*};
 
+    let my_person_id = self.local_user.person_id().unwrap_or(PersonId(-1));
+
     let limit = limit_fetch(self.limit, self.no_limit)?;
     let mut query = MultiCommunityView::joins(self.local_user.person_id())
       .select(MultiCommunityView::as_select())
@@ -316,13 +318,7 @@ impl MultiCommunityQuery<'_> {
     if let Some(listing_type) = self.listing_type {
       query = match listing_type {
         All => query,
-        Subscribed => {
-          if let Some(my_person_id) = self.local_user.person_id() {
-            query.filter(multi_community_follow::person_id.eq(my_person_id))
-          } else {
-            query
-          }
-        }
+        Subscribed => query.filter(multi_community_follow::person_id.eq(my_person_id)),
         Local => query.filter(multi_community::local),
       };
     }
@@ -406,6 +402,7 @@ mod tests {
         CommunityModeratorForm,
         CommunityUpdateForm,
       },
+      community_tag::{CommunityTag, CommunityTagInsertForm},
       instance::Instance,
       local_site::{LocalSite, LocalSiteInsertForm},
       local_user::{LocalUser, LocalUserInsertForm},
@@ -418,15 +415,17 @@ mod tests {
   use lemmy_db_schema_file::enums::{CommunityFollowerState, CommunityVisibility};
   use lemmy_diesel_utils::{
     connection::{DbPool, build_db_pool_for_tests},
+    dburl::DbUrl,
     traits::Crud,
   };
   use lemmy_utils::error::{LemmyErrorType, LemmyResult};
   use serial_test::serial;
   use std::collections::HashSet;
+  use url::Url;
 
   struct Data {
     instance: Instance,
-    local_user: LocalUser,
+    tegan_local_user: LocalUser,
     tom: Person,
     communities: [Community; 3],
     multi_1: MultiCommunity,
@@ -445,13 +444,13 @@ mod tests {
     let inserted_person = Person::create(pool, &new_person).await?;
 
     let local_user_form = LocalUserInsertForm::test_form(inserted_person.id);
-    let local_user = LocalUser::create(pool, &local_user_form, vec![]).await?;
+    let tegan_local_user = LocalUser::create(pool, &local_user_form, vec![]).await?;
 
     let tom_form = PersonInsertForm::test_form(instance.id, "tom");
     let tom = Person::create(pool, &tom_form).await?;
 
     let multi_1_form = MultiCommunityInsertForm::new(
-      local_user.person_id,
+      tegan_local_user.person_id,
       instance.id,
       "multi1".to_string(),
       String::new(),
@@ -504,7 +503,7 @@ mod tests {
 
     Ok(Data {
       instance,
-      local_user,
+      tegan_local_user,
       tom,
       communities,
       site,
@@ -518,7 +517,7 @@ mod tests {
     for Community { id, .. } in data.communities {
       Community::delete(pool, id).await?;
     }
-    Person::delete(pool, data.local_user.person_id).await?;
+    Person::delete(pool, data.tegan_local_user.person_id).await?;
     Instance::delete(pool, data.instance.id).await?;
 
     Ok(())
@@ -536,18 +535,18 @@ mod tests {
     assert!(unauthenticated.community_actions.is_none());
 
     let authenticated =
-      CommunityView::read(pool, community.id, Some(&data.local_user), false).await?;
+      CommunityView::read(pool, community.id, Some(&data.tegan_local_user), false).await?;
     assert!(authenticated.community_actions.is_none());
 
     let form = CommunityFollowerForm::new(
       community.id,
-      data.local_user.person_id,
+      data.tegan_local_user.person_id,
       CommunityFollowerState::Pending,
     );
     CommunityActions::follow(pool, &form).await?;
 
     let with_pending_follow =
-      CommunityView::read(pool, community.id, Some(&data.local_user), false).await?;
+      CommunityView::read(pool, community.id, Some(&data.tegan_local_user), false).await?;
     assert!(
       with_pending_follow
         .community_actions
@@ -566,13 +565,13 @@ mod tests {
     .await?;
     let form = CommunityFollowerForm::new(
       community.id,
-      data.local_user.person_id,
+      data.tegan_local_user.person_id,
       CommunityFollowerState::ApprovalRequired,
     );
     CommunityActions::follow(pool, &form).await?;
 
     let with_approval_required_follow =
-      CommunityView::read(pool, community.id, Some(&data.local_user), false).await?;
+      CommunityView::read(pool, community.id, Some(&data.tegan_local_user), false).await?;
     assert!(
       with_approval_required_follow
         .community_actions
@@ -581,12 +580,12 @@ mod tests {
 
     let form = CommunityFollowerForm::new(
       community.id,
-      data.local_user.person_id,
+      data.tegan_local_user.person_id,
       CommunityFollowerState::Accepted,
     );
     CommunityActions::follow(pool, &form).await?;
     let with_accepted_follow =
-      CommunityView::read(pool, community.id, Some(&data.local_user), false).await?;
+      CommunityView::read(pool, community.id, Some(&data.tegan_local_user), false).await?;
     assert!(
       with_accepted_follow
         .community_actions
@@ -622,7 +621,7 @@ mod tests {
     assert_eq!(data.communities.len() - 1, unauthenticated_query.len());
 
     let authenticated_query = CommunityQuery {
-      local_user: Some(&data.local_user),
+      local_user: Some(&data.tegan_local_user),
       sort: Some(CommunitySortType::New),
       ..Default::default()
     }
@@ -634,8 +633,13 @@ mod tests {
       CommunityView::read(pool, data.communities[0].id, None, false).await;
     assert!(unauthenticated_community.is_err());
 
-    let authenticated_community =
-      CommunityView::read(pool, data.communities[0].id, Some(&data.local_user), false).await;
+    let authenticated_community = CommunityView::read(
+      pool,
+      data.communities[0].id,
+      Some(&data.tegan_local_user),
+      false,
+    )
+    .await;
     assert!(authenticated_community.is_ok());
 
     cleanup(data, pool).await
@@ -673,6 +677,65 @@ mod tests {
 
   #[tokio::test]
   #[serial]
+  /// Make sure the deleted community tags are sorted last
+  async fn community_tags_deleted_last() -> LemmyResult<()> {
+    let pool = &build_db_pool_for_tests();
+    let pool = &mut pool.into();
+    let data = init_data(pool).await?;
+
+    let community_id = data.communities[0].id;
+
+    // Add two tags for the community
+    let tag_form = CommunityTagInsertForm {
+      name: "test tag deleted".into(),
+      community_id,
+      ap_id: DbUrl(Url::parse("https://test.lemmy.com/tag2")?.into()),
+      deleted: Some(true),
+      display_name: None,
+      summary: None,
+      color: None,
+    };
+    CommunityTag::create(pool, &tag_form).await?;
+
+    let tag_form = CommunityTagInsertForm {
+      name: "test tag 1".into(),
+      community_id,
+      ap_id: DbUrl(Url::parse("https://test.lemmy.com/tag1")?.into()),
+      display_name: None,
+      summary: None,
+      deleted: None,
+      color: None,
+    };
+    CommunityTag::create(pool, &tag_form).await?;
+
+    // Make sure unauthenticated users don't see the deleted tags
+    let unauthenticated_tags = CommunityView::read(pool, community_id, None, false)
+      .await?
+      .tags
+      .0;
+    assert_length!(1, unauthenticated_tags);
+
+    // Have tegan be a mod
+    let mod_form = CommunityModeratorForm::new(community_id, data.tegan_local_user.person_id);
+    CommunityActions::join(pool, &mod_form).await?;
+
+    let authenticated_tags =
+      CommunityView::read(pool, community_id, Some(&data.tegan_local_user), true)
+        .await?
+        .tags
+        .0;
+
+    // Make sure they see both the tags
+    assert_length!(2, authenticated_tags);
+
+    // Make sure deleted is sorted last
+    assert!(authenticated_tags[1].deleted);
+
+    cleanup(data, pool).await
+  }
+
+  #[tokio::test]
+  #[serial]
   async fn can_mod() -> LemmyResult<()> {
     let pool = &build_db_pool_for_tests();
     let pool = &mut pool.into();
@@ -680,7 +743,7 @@ mod tests {
 
     // Make sure can_mod is false for all of them.
     CommunityQuery {
-      local_user: Some(&data.local_user),
+      local_user: Some(&data.tegan_local_user),
       sort: Some(CommunitySortType::New),
       ..Default::default()
     }
@@ -689,7 +752,7 @@ mod tests {
     .iter()
     .for_each(|c| assert!(!c.can_mod));
 
-    let person_id = data.local_user.person_id;
+    let person_id = data.tegan_local_user.person_id;
 
     // Now join the mod team of test community 1 and 2
     let mod_form_1 = CommunityModeratorForm::new(data.communities[0].id, person_id);
@@ -699,7 +762,7 @@ mod tests {
     CommunityActions::join(pool, &mod_form_2).await?;
 
     let mod_query = CommunityQuery {
-      local_user: Some(&data.local_user),
+      local_user: Some(&data.tegan_local_user),
       ..Default::default()
     }
     .list(pool, &data.site, &data.local_site)
@@ -737,8 +800,8 @@ mod tests {
 
     // list multis by owner
     let list_owner = MultiCommunityQuery {
-      creator_id: Some(data.local_user.person_id),
-      local_user: Some(&data.local_user),
+      creator_id: Some(data.tegan_local_user.person_id),
+      local_user: Some(&data.tegan_local_user),
       ..Default::default()
     }
     .list(pool)
@@ -750,14 +813,14 @@ mod tests {
     // Tegan follows multi2
     let follow_form = MultiCommunityFollowForm {
       multi_community_id: data.multi_2.id,
-      person_id: data.local_user.person_id,
+      person_id: data.tegan_local_user.person_id,
       follow_state: CommunityFollowerState::Accepted,
     };
     MultiCommunity::follow(pool, &follow_form).await?;
 
     // list multis followed by user, followed_only
     let list_followed = MultiCommunityQuery {
-      local_user: Some(&data.local_user),
+      local_user: Some(&data.tegan_local_user),
       listing_type: Some(MultiCommunityListingType::Subscribed),
       ..Default::default()
     }
@@ -772,9 +835,9 @@ mod tests {
     );
 
     // Unfollow, and make sure its removed
-    MultiCommunity::unfollow(pool, data.local_user.person_id, data.multi_2.id).await?;
+    MultiCommunity::unfollow(pool, data.tegan_local_user.person_id, data.multi_2.id).await?;
     let list_followed = MultiCommunityQuery {
-      local_user: Some(&data.local_user),
+      local_user: Some(&data.tegan_local_user),
       listing_type: Some(MultiCommunityListingType::Subscribed),
       ..Default::default()
     }

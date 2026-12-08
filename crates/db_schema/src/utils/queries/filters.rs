@@ -28,8 +28,20 @@ pub fn filter_blocked() -> _ {
 
 type IsSubscribedType = Eq<community_actions::follow_state, Option<CommunityFollowerState>>;
 
+/// Only an accepted follow counts for reading private community content
 pub fn filter_is_subscribed() -> IsSubscribedType {
   community_actions::follow_state.eq(Some(CommunityFollowerState::Accepted))
+}
+
+type IsSubscribedOrPendingType = Or<
+  Eq<community_actions::follow_state, Option<CommunityFollowerState>>,
+  Eq<community_actions::follow_state, Option<CommunityFollowerState>>,
+>;
+
+/// Includes pending follows, for listings of the user's own follow requests.
+pub fn filter_is_subscribed_or_pending() -> IsSubscribedOrPendingType {
+  filter_is_subscribed()
+    .or(community_actions::follow_state.eq(Some(CommunityFollowerState::Pending)))
 }
 
 type CommunityVisibilityType = NotEq<community::visibility, CommunityVisibility>;

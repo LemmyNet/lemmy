@@ -24,14 +24,15 @@ pub async fn mod_edit_post(
   context: Data<LemmyContext>,
   local_user_view: LocalUserView,
 ) -> LemmyResult<Json<PostResponse>> {
-  let local_site = SiteView::read_local(&mut context.pool()).await?.local_site;
+  let pool = &mut context.pool();
+  let local_site = SiteView::read_local(pool).await?.local_site;
   let local_instance_id = local_user_view.person.instance_id;
 
   check_nsfw_allowed(data.nsfw, Some(&local_site))?;
 
   let post_id = data.post_id;
   let orig_post = PostView::read(
-    &mut context.pool(),
+    pool,
     post_id,
     Some(&local_user_view.local_user),
     local_instance_id,
@@ -40,22 +41,22 @@ pub async fn mod_edit_post(
   .await?;
   let community = orig_post.community;
 
-  check_community_user_action(&local_user_view, &community, &mut context.pool()).await?;
-  is_mod_or_admin(&mut context.pool(), &local_user_view, community.id).await?;
+  check_community_user_action(&local_user_view, &community, pool).await?;
+  is_mod_or_admin(pool, &local_user_view, community.id).await?;
 
   let mut post_form = PostUpdateForm {
     nsfw: data.nsfw,
     updated_at: Some(Some(Utc::now())),
     ..Default::default()
   };
-  post_form = plugin_hook_before("local_post_before_vote", post_form).await?;
+  post_form = plugin_hook_before("local_post_before_update", post_form).await?;
 
   let post_id = data.post_id;
-  let updated_post = Post::update(&mut context.pool(), post_id, &post_form).await?;
-  plugin_hook_after("local_post_after_vote", &post_form);
+  let updated_post = Post::update(pool, post_id, &post_form).await?;
+  plugin_hook_after("local_post_after_update", &post_form);
 
   if let Some(tags) = &data.tags {
-    update_post_tags(&updated_post, tags, &context).await?;
+    update_post_tags(pool, &updated_post, tags).await?;
   }
 
   ActivityChannel::submit_activity(SendActivityData::UpdatePost(updated_post.clone()), &context)?;

@@ -25,6 +25,7 @@ use lemmy_db_schema_file::{
     CommentSortType,
     ImageMode,
     ListingType,
+    LowBandwidthMode,
     PostListingMode,
     PostSortType,
     RegistrationMode,
@@ -109,6 +110,7 @@ pub struct CreateOAuthProvider {
   pub account_linking_enabled: Option<bool>,
   pub use_pkce: Option<bool>,
   pub enabled: Option<bool>,
+  pub username_claim: Option<String>,
 }
 
 #[skip_serializing_none]
@@ -149,6 +151,10 @@ pub struct CreateSite {
   pub rate_limit_search_interval_seconds: Option<i32>,
   pub rate_limit_import_user_settings_max_requests: Option<i32>,
   pub rate_limit_import_user_settings_interval_seconds: Option<i32>,
+  /// Verification email requests per IP or IPv6 /64 subnet. Zero disables requests.
+  pub rate_limit_resend_verification_email_max_requests: Option<i32>,
+  /// Verification email request window in seconds.
+  pub rate_limit_resend_verification_email_interval_seconds: Option<i32>,
   pub federation_enabled: Option<bool>,
   pub registration_mode: Option<RegistrationMode>,
   pub oauth_registration: Option<bool>,
@@ -200,6 +206,7 @@ pub struct EditOAuthProvider {
   pub account_linking_enabled: Option<bool>,
   pub use_pkce: Option<bool>,
   pub enabled: Option<bool>,
+  pub username_claim: Option<String>,
 }
 
 #[skip_serializing_none]
@@ -267,6 +274,10 @@ pub struct EditSite {
   /// The number of settings imports or exports allowed in a given time frame.
   pub rate_limit_import_user_settings_max_requests: Option<i32>,
   pub rate_limit_import_user_settings_interval_seconds: Option<i32>,
+  /// Verification email requests per IP or IPv6 /64 subnet. Zero disables requests.
+  pub rate_limit_resend_verification_email_max_requests: Option<i32>,
+  /// Verification email request window in seconds.
+  pub rate_limit_resend_verification_email_interval_seconds: Option<i32>,
   /// Whether to enable federation.
   pub federation_enabled: Option<bool>,
   /// A list of blocked URLs
@@ -474,6 +485,8 @@ pub struct MyUserInfo {
   pub person_blocks: Vec<Person>,
   pub keyword_blocks: Vec<String>,
   pub discussion_languages: Vec<LanguageId>,
+  /// JWT for authenticated RSS feeds (readonly)
+  pub my_feed_token: SensitiveString,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq, Hash)]
@@ -540,6 +553,9 @@ pub struct SaveUserSettings {
   pub show_avatars: Option<bool>,
   /// Whether to show media in the UI.
   pub show_media: Option<bool>,
+  /// Hide images and video on first load. `auto` follows device data saver (web treats it as
+  /// `never`), `never` shows them, `always` hides them until requested.
+  pub low_bandwidth_mode: Option<LowBandwidthMode>,
   /// Sends notifications to your email.
   pub send_notifications_to_email: Option<bool>,
   /// Whether this account is a bot account. Users can hide these accounts easily if they wish.

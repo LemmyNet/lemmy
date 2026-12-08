@@ -250,6 +250,7 @@ async fn get_feed_community(
 
   let posts = PostQuery {
     sort: Some(info.sort_type()),
+    listing_type: Some(ListingType::All),
     community_id: Some(community.id),
     limit: Some(info.get_limit()),
     ..Default::default()
@@ -288,6 +289,7 @@ async fn get_feed_multi_community(
 
   let posts = PostQuery {
     sort: Some(info.sort_type()),
+    listing_type: Some(ListingType::All),
     multi_community_id: Some(multi_community.id),
     limit: Some(info.get_limit()),
     ..Default::default()
@@ -316,7 +318,7 @@ async fn get_feed_front(
 ) -> Result<HttpResponse, Error> {
   let jwt: String = req.match_info().get("jwt").unwrap_or("none").parse()?;
   let site_view = SiteView::read_local(&mut context.pool()).await?;
-  let local_user = local_user_view_from_jwt(&jwt, &context).await?;
+  let local_user = local_user_view_from_jwt(&jwt, &context, true).await?;
   let lang = user_language(&local_user.local_user);
 
   check_private_instance(&Some(local_user.clone()), &site_view.local_site)?;
@@ -379,7 +381,7 @@ async fn get_feed_notifs(
 ) -> Result<HttpResponse, Error> {
   let jwt: String = req.match_info().get("jwt").unwrap_or("none").parse()?;
   let site_view = SiteView::read_local(&mut context.pool()).await?;
-  let local_user = local_user_view_from_jwt(&jwt, &context).await?;
+  let local_user = local_user_view_from_jwt(&jwt, &context, true).await?;
   let show_bot_accounts = Some(local_user.local_user.show_bot_accounts);
   let lang = user_language(&local_user.local_user);
 
@@ -410,7 +412,7 @@ async fn get_feed_modlog(
 ) -> Result<HttpResponse, Error> {
   let jwt: String = req.match_info().get("jwt").unwrap_or("none").parse()?;
   let site_view = SiteView::read_local(&mut context.pool()).await?;
-  let local_user = local_user_view_from_jwt(&jwt, &context).await?;
+  let local_user = local_user_view_from_jwt(&jwt, &context, true).await?;
   let lang = user_language(&local_user.local_user);
   check_private_instance(&Some(local_user.clone()), &site_view.local_site)?;
 
@@ -547,9 +549,9 @@ fn create_modlog_items(
           r,
           &modlog_url,
           if r.modlog.is_revert {
-            lang.added_admin_x(&target_person_name)
-          } else {
             lang.removed_admin_x(&target_person_name)
+          } else {
+            lang.added_admin_x(&target_person_name)
           },
           settings,
         ),
@@ -557,9 +559,9 @@ fn create_modlog_items(
           r,
           &modlog_url,
           if r.modlog.is_revert {
-            lang.added_mod_x_to_community_y(&target_community_name, &target_person_name)
-          } else {
             lang.removed_mod_x_from_community_y(&target_community_name, &target_person_name)
+          } else {
+            lang.added_mod_x_to_community_y(&target_community_name, &target_person_name)
           },
           settings,
         ),
@@ -587,9 +589,9 @@ fn create_modlog_items(
           r,
           &modlog_url,
           if r.modlog.is_revert {
-            lang.featured_post_x(&target_post_name)
-          } else {
             lang.unfeatured_post_x(&target_post_name)
+          } else {
+            lang.featured_post_x(&target_post_name)
           },
           settings,
         ),
@@ -597,9 +599,9 @@ fn create_modlog_items(
           r,
           &modlog_url,
           if r.modlog.is_revert {
-            lang.featured_post_x(&target_post_name)
-          } else {
             lang.unfeatured_post_x(&target_post_name)
+          } else {
+            lang.featured_post_x(&target_post_name)
           },
           settings,
         ),

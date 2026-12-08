@@ -12,19 +12,15 @@ use diesel_async::{
     ManagerConfig,
     deadpool::{Hook, HookError, Object as PooledConnection, Pool},
   },
-  scoped_futures::ScopedBoxFuture,
 };
 use futures_util::{FutureExt, future::BoxFuture};
-use lemmy_utils::{
-  error::{LemmyError, LemmyResult},
-  settings::SETTINGS,
-};
+use lemmy_utils::{error::LemmyResult, settings::SETTINGS};
 use rustls::ClientConfig;
 use std::{
   ops::{Deref, DerefMut},
   time::Duration,
 };
-use tracing::error;
+use tracing::{debug, error};
 
 pub type ActualDbPool = Pool<AsyncPgConnection>;
 
@@ -49,21 +45,6 @@ pub async fn get_conn<'a, 'b: 'a>(pool: &'a mut DbPool<'b>) -> Result<DbConn<'a>
     )),
     DbPool::Conn(conn) => DbConn::Conn(conn),
   })
-}
-
-impl DbConn<'_> {
-  pub async fn run_transaction<'a, R, F>(&mut self, callback: F) -> LemmyResult<R>
-  where
-    F: for<'r> FnOnce(&'r mut AsyncPgConnection) -> ScopedBoxFuture<'a, 'r, LemmyResult<R>>
-      + Send
-      + 'a,
-    R: Send + 'a,
-  {
-    self
-      .deref_mut()
-      .transaction::<_, LemmyError, _>(callback)
-      .await
-  }
 }
 
 impl Deref for DbConn<'_> {
@@ -146,6 +127,11 @@ macro_rules! try_join_with_pool {
 
 pub fn build_db_pool() -> LemmyResult<ActualDbPool> {
   let db_url = SETTINGS.get_database_url_with_options()?;
+  if db_url.contains("sslmode=require") {
+    debug!("PostgreSQL connection: TLS enabled (sslmode=require)");
+  } else {
+    debug!("PostgreSQL connection: TLS disabled");
+  }
   // diesel-async does not support any TLS connections out of the box, so we need to manually
   // provide a setup function which handles creating the connection
   let mut config = ManagerConfig::default();

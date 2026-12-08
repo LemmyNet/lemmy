@@ -11,7 +11,7 @@ use lemmy_db_schema::source::{
 use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_person::PersonView;
 use lemmy_db_views_site::{SiteView, api::GetSiteResponse};
-use lemmy_utils::{CacheLock, VERSION, build_cache, error::LemmyResult};
+use lemmy_utils::{CacheLock, VERSION, build_short_cache, error::LemmyResult};
 use std::sync::LazyLock;
 
 pub async fn get_site(
@@ -19,13 +19,14 @@ pub async fn get_site(
   context: Data<LemmyContext>,
 ) -> LemmyResult<Json<GetSiteResponse>> {
   // This data is independent from the user account so we can cache it across requests
-  static CACHE: CacheLock<GetSiteResponse> = LazyLock::new(build_cache);
+  static CACHE: CacheLock<GetSiteResponse> = LazyLock::new(build_short_cache);
   let mut site_response = Box::pin(CACHE.try_get_with((), read_site(&context)))
     .await
     .map_err(|e| anyhow::anyhow!("Failed to construct site response: {e}"))?;
 
   // filter oauth_providers for public access
   if !local_user_view
+    .as_ref()
     .map(|l| l.local_user.admin)
     .unwrap_or_default()
   {

@@ -122,6 +122,8 @@ impl Object for ApubPerson {
       public_key: self.public_key(),
       updated: self.updated_at,
       inbox: self.inbox_url.clone().into(),
+      discoverable: Some(true),
+      indexable: Some(true),
     };
     Ok(person)
   }
@@ -238,6 +240,10 @@ pub(crate) mod tests {
     assert!(!person.local);
     assert_eq!(person.bio.as_ref().map(std::string::String::len), Some(39));
 
+    let json = person.into_json(&context).await?;
+    assert_eq!(json.discoverable, Some(true));
+    assert_eq!(json.indexable, Some(true));
+
     test_data.delete(&mut context.pool()).await?;
     Instance::delete_all(&mut context.pool()).await?;
     Ok(())
@@ -266,8 +272,8 @@ pub(crate) mod tests {
     assert_eq!(person.ap_id, url.into());
     assert_eq!(person.name, "lanodan");
     assert!(!person.local);
-    assert_eq!(context.request_count(), 0);
-    assert_eq!(person.bio.as_ref().map(std::string::String::len), Some(734));
+    assert_eq!(context.request_count(), 1);
+    assert_eq!(person.bio.as_ref().map(std::string::String::len), Some(735));
 
     test_data.delete(&mut context.pool()).await?;
     Instance::delete_all(&mut context.pool()).await?;

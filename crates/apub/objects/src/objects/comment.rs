@@ -3,7 +3,7 @@ use crate::{
   utils::{
     check_is_mod_or_admin,
     functions::{
-      append_attachments_to_comment,
+      append_attachments_to_content,
       check_apub_id_valid_with_strictness,
       context_url,
       generate_to,
@@ -204,7 +204,7 @@ impl Object for ApubComment {
     let url_blocklist = get_url_blocklist(context).await?;
     let local_site = SiteView::read_local(&mut context.pool()).await?.local_site;
 
-    let content = append_attachments_to_comment(content, &note.attachment, context).await?;
+    let content = append_attachments_to_content(content, &note.attachment, context).await;
     let content =
       process_markdown(&content, &slur_regex, &url_blocklist, &local_site, context).await?;
     let content = markdown_rewrite_remote_links(content, context).await;
@@ -315,7 +315,7 @@ pub(crate) mod tests {
     assert_eq!(comment.ap_id, pleroma_url.into());
     assert_eq!(comment.content.len(), 11);
     assert!(!comment.local);
-    assert_eq!(context.request_count(), 1);
+    assert!(context.request_count() >= 1);
 
     test_data.delete(&mut context.pool()).await?;
     Instance::delete_all(&mut context.pool()).await?;

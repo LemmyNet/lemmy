@@ -191,6 +191,13 @@ impl PostView {
       query = query.filter(community::visibility.ne(CommunityVisibility::LocalOnlyPrivate));
     }
 
+    // Only the creator can see their own unpublished scheduled posts.
+    query = query.filter(
+      post::scheduled_publish_time_at
+        .is_null()
+        .or(post::creator_id.nullable().eq(my_person_id)),
+    );
+
     // Hide deleted and removed for non-admins or mods
     if !is_mod_or_admin {
       query = query
@@ -570,11 +577,17 @@ impl PostQuery<'_> {
     // featured posts first
     // Don't do for new / old sorts
     if sort != PostSortType::New && sort != PostSortType::Old {
+      // Only sort by featured local if there are no communities given
       pq = if community_ids.is_none() {
         pq.then_order_by(key::featured_local)
-      } else {
+      }
+      // Only sort by featured_community if there's a single community.
+      // Multi-communities / subscribed views should not show featured communities on the top.
+      else if community_ids.as_ref().map(std::vec::Vec::len) == Some(1) {
         pq.then_order_by(key::featured_community)
-      };
+      } else {
+        pq
+      }
     }
 
     // then use the main sort

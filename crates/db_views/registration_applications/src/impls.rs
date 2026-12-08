@@ -125,13 +125,12 @@ impl RegistrationApplicationQuery {
       .limit(limit)
       .into_boxed();
 
-    if self.unread_only.unwrap_or_default() {
-      query = query
-        .filter(RegistrationApplication::is_unread())
-        .order_by(registration_application::published_at.asc());
+    let sort_direction = if self.unread_only.unwrap_or_default() {
+      query = query.filter(RegistrationApplication::is_unread());
+      SortDirection::Asc
     } else {
-      query = query.order_by(registration_application::published_at.desc());
-    }
+      SortDirection::Desc
+    };
 
     if self.verified_email_only.unwrap_or_default() {
       query = query.filter(local_user::email_verified.eq(true))
@@ -139,9 +138,11 @@ impl RegistrationApplicationQuery {
 
     // Sorting by published
     let paginated_query =
-      RegistrationApplicationView::paginate(query, &self.page_cursor, SortDirection::Desc, pool)
+      RegistrationApplicationView::paginate(query, &self.page_cursor, sort_direction, pool)
         .await?
-        .then_order_by(key::published_at);
+        .then_order_by(key::published_at)
+        // Tie breaker
+        .then_order_by(key::id);
 
     let conn = &mut get_conn(pool).await?;
     let res = paginated_query
@@ -265,6 +266,7 @@ mod tests {
         show_upvote_percentage: sara_local_user.show_upvote_percentage,
         show_person_votes: sara_local_user.show_person_votes,
         invited_by_local_user_id: sara_local_user.invited_by_local_user_id,
+        low_bandwidth_mode: sara_local_user.low_bandwidth_mode,
       },
       creator: Person {
         id: sara_person.id,
@@ -308,6 +310,30 @@ mod tests {
       apps,
       [expected_sara_app_view.clone(), read_jess_app_view.clone()]
     );
+
+    // Page through the unread applications one at a time
+    let first_page = RegistrationApplicationQuery {
+      unread_only: Some(true),
+      limit: Some(1),
+      ..Default::default()
+    }
+    .list(pool)
+    .await?;
+    assert_eq!(
+      first_page.items,
+      std::slice::from_ref(&expected_sara_app_view)
+    );
+    assert!(first_page.next_page.is_some());
+
+    let second_page = RegistrationApplicationQuery {
+      unread_only: Some(true),
+      limit: Some(1),
+      page_cursor: first_page.next_page,
+      ..Default::default()
+    }
+    .list(pool)
+    .await?;
+    assert_eq!(second_page.items, std::slice::from_ref(&read_jess_app_view));
 
     // Make sure the counts are correct
     let unread_count = RegistrationApplicationView::get_unread_count(pool, false).await?;

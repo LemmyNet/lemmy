@@ -4,7 +4,7 @@ use activitypub_federation::{
   http_signatures::generate_actor_keypair,
 };
 use actix_web::{HttpRequest, rt::time::sleep, web::Json};
-use diesel_async::{AsyncPgConnection, scoped_futures::ScopedFutureExt};
+use diesel_async::{AsyncConnection, AsyncPgConnection};
 use lemmy_api_utils::{
   claims::Claims,
   context::LemmyContext,
@@ -167,66 +167,63 @@ pub async fn register(
   let tx_data = data.clone();
   let tx_context = context.clone();
   let user = conn
-    .run_transaction(|conn| {
-      async move {
-        // We have to create both a person, and local_user
-        let person = create_person(tx_data.username.clone(), &site_view, &tx_context, conn).await?;
+    .transaction::<LocalUserView, LemmyError, _>(async |conn| {
+      // We have to create both a person, and local_user
+      let person = create_person(tx_data.username.clone(), &site_view, &tx_context, conn).await?;
 
-        // Create the local user
-        let local_user_form = LocalUserInsertForm {
-          email: tx_data.email.as_deref().map(str::to_lowercase),
-          show_nsfw: Some(show_nsfw),
-          accepted_application,
-          invited_by_local_user_id: local_user_invite.as_ref().map(|inv| inv.local_user_id),
-          ..LocalUserInsertForm::new(person.id, Some(tx_data.password.to_string()))
+      // Create the local user
+      let local_user_form = LocalUserInsertForm {
+        email: tx_data.email.as_deref().map(str::to_lowercase),
+        show_nsfw: Some(show_nsfw),
+        accepted_application,
+        invited_by_local_user_id: local_user_invite.as_ref().map(|inv| inv.local_user_id),
+        ..LocalUserInsertForm::new(person.id, Some(tx_data.password.to_string()))
+      };
+
+      let local_user = create_local_user(
+        conn,
+        language_tags,
+        local_user_form,
+        &site_view.local_site,
+        &tx_context,
+      )
+      .await?;
+
+      if site_view.local_site.site_setup
+        && require_registration_application
+        && let Some(answer) = tx_data.answer.clone()
+      {
+        // Create the registration application
+        let form = RegistrationApplicationInsertForm {
+          local_user_id: local_user.id,
+          answer,
         };
 
-        let local_user = create_local_user(
-          conn,
-          language_tags,
-          local_user_form,
-          &site_view.local_site,
-          &tx_context,
-        )
-        .await?;
-
-        if site_view.local_site.site_setup
-          && require_registration_application
-          && let Some(answer) = tx_data.answer.clone()
-        {
-          // Create the registration application
-          let form = RegistrationApplicationInsertForm {
-            local_user_id: local_user.id,
-            answer,
-          };
-
-          RegistrationApplication::create(&mut conn.into(), &form).await?;
-        }
-
-        if let Some(inv) = local_user_invite {
-          let new_uses_count = inv.uses_count + 1;
-          if inv.max_uses.map(|m| new_uses_count >= m).unwrap_or(false) {
-            LocalUserInvite::delete_by_token(&mut conn.into(), &inv.token).await?;
-          } else {
-            LocalUserInvite::update(
-              &mut conn.into(),
-              inv.id,
-              &LocalUserInviteUpdateForm {
-                uses_count: Some(new_uses_count),
-              },
-            )
-            .await?;
-          }
-        }
-
-        Ok(LocalUserView {
-          person,
-          local_user,
-          banned: false,
-          ban_expires_at: None,
-        })
+        RegistrationApplication::create(&mut conn.into(), &form).await?;
       }
-      .scope_boxed()
+
+      if let Some(inv) = local_user_invite {
+        let new_uses_count = inv.uses_count + 1;
+        if inv.max_uses.map(|m| new_uses_count >= m).unwrap_or(false) {
+          LocalUserInvite::delete_by_token(&mut conn.into(), &inv.token).await?;
+        } else {
+          LocalUserInvite::update(
+            &mut conn.into(),
+            inv.id,
+            &LocalUserInviteUpdateForm {
+              uses_count: Some(new_uses_count),
+            },
+          )
+          .await?;
+        }
+      }
+
+      Ok(LocalUserView {
+        person,
+        local_user,
+        banned: false,
+        ban_expires_at: None,
+      })
     })
     .await?;
 
@@ -426,6 +423,12 @@ pub async fn authenticate_with_oauth(
         return Err(LemmyErrorType::EmailRequired.into());
       }
 
+      let username = oauth_username(
+        oauth_provider.username_claim.as_deref(),
+        &user_info,
+        data.username.as_ref(),
+      )?;
+
       // make sure the registration answer is provided when the registration application is required
       validate_registration_answer(require_registration_application, &data.answer)?;
 
@@ -435,6 +438,7 @@ pub async fn authenticate_with_oauth(
       let plugin_data = AuthenticateWithOauth {
         code: String::new(),
         pkce_code_verifier: None,
+        username: username.clone(),
         ..data.clone()
       };
       plugin_hook_before("local_user_oauth_before_register", plugin_data).await?;
@@ -442,75 +446,75 @@ pub async fn authenticate_with_oauth(
       // Wrap the insert person, insert local user, and create registration,
       // in a transaction, so that if any fail, the rows aren't created.
       let conn = &mut get_conn(pool).await?;
-      let tx_data = data.clone();
+      let tx_data = AuthenticateWithOauth {
+        username,
+        ..data.clone()
+      };
       let tx_context = context.clone();
       let user = conn
-        .run_transaction(|conn| {
-          async move {
-            // make sure the username is provided
-            let username = tx_data
-              .username
-              .as_ref()
-              .ok_or(LemmyErrorType::RegistrationUsernameRequired)?;
+        .transaction::<LocalUserView, LemmyError, _>(async |conn| {
+          // make sure the username is provided
+          let username = tx_data
+            .username
+            .as_ref()
+            .ok_or(LemmyErrorType::RegistrationUsernameRequired)?;
 
-            check_slurs(username, &slur_regex)?;
-            check_slurs_opt(&tx_data.answer, &slur_regex)?;
+          check_slurs(username, &slur_regex)?;
+          check_slurs_opt(&tx_data.answer, &slur_regex)?;
 
-            Person::check_username_taken(&mut conn.into(), username).await?;
+          Person::check_username_taken(&mut conn.into(), username).await?;
 
-            // We have to create a person, a local_user, and an oauth_account
-            let person = create_person(username.clone(), &site_view, &tx_context, conn).await?;
+          // We have to create a person, a local_user, and an oauth_account
+          let person = create_person(username.clone(), &site_view, &tx_context, conn).await?;
 
-            // Create the local user
-            let local_user_form = LocalUserInsertForm {
-              email,
-              show_nsfw: Some(show_nsfw),
-              accepted_application: Some(!require_registration_application),
-              // Only mark the email as verified if the provider attests it and the admin
-              // opted into auto verification. Otherwise send a verification email instead.
-              email_verified: Some(oauth_provider.auto_verify_email && email_verified),
-              ..LocalUserInsertForm::new(person.id, None)
-            };
+          // Create the local user
+          let local_user_form = LocalUserInsertForm {
+            email,
+            show_nsfw: Some(show_nsfw),
+            accepted_application: Some(!require_registration_application),
+            // Only mark the email as verified if the provider attests it and the admin
+            // opted into auto verification. Otherwise send a verification email instead.
+            email_verified: Some(oauth_provider.auto_verify_email && email_verified),
+            ..LocalUserInsertForm::new(person.id, None)
+          };
 
-            let local_user = create_local_user(
-              conn,
-              language_tags,
-              local_user_form,
-              &site_view.local_site,
-              &tx_context,
+          let local_user = create_local_user(
+            conn,
+            language_tags,
+            local_user_form,
+            &site_view.local_site,
+            &tx_context,
+          )
+          .await?;
+
+          // Create the oauth account
+          let oauth_account_form =
+            OAuthAccountInsertForm::new(local_user.id, oauth_provider.id, oauth_user_id);
+
+          OAuthAccount::create(&mut conn.into(), &oauth_account_form).await?;
+
+          // prevent sign in until application is accepted
+          if login_response.registration_created {
+            // Create the registration application
+            RegistrationApplication::create(
+              &mut conn.into(),
+              &RegistrationApplicationInsertForm {
+                local_user_id: local_user.id,
+                // We already check earlier that this Some, however using `ok_or` is cleaner
+                // than unwrap or expect (which also requires clippy allow).
+                answer: data
+                  .answer
+                  .ok_or(LemmyErrorType::RegistrationApplicationAnswerRequired)?,
+              },
             )
             .await?;
-
-            // Create the oauth account
-            let oauth_account_form =
-              OAuthAccountInsertForm::new(local_user.id, oauth_provider.id, oauth_user_id);
-
-            OAuthAccount::create(&mut conn.into(), &oauth_account_form).await?;
-
-            // prevent sign in until application is accepted
-            if login_response.registration_created {
-              // Create the registration application
-              RegistrationApplication::create(
-                &mut conn.into(),
-                &RegistrationApplicationInsertForm {
-                  local_user_id: local_user.id,
-                  // We already check earlier that this Some, however using `ok_or` is cleaner
-                  // than unwrap or expect (which also requires clippy allow).
-                  answer: data
-                    .answer
-                    .ok_or(LemmyErrorType::RegistrationApplicationAnswerRequired)?,
-                },
-              )
-              .await?;
-            }
-            Ok(LocalUserView {
-              person,
-              local_user,
-              banned: false,
-              ban_expires_at: None,
-            })
           }
-          .scope_boxed()
+          Ok(LocalUserView {
+            person,
+            local_user,
+            banned: false,
+            ban_expires_at: None,
+          })
         })
         .await?;
 
@@ -707,6 +711,21 @@ fn read_user_info(user_info: &serde_json::Value, key: &str) -> Option<String> {
   }
 }
 
+/// The name of a new user: the value of the provider's username claim if it has one, otherwise the
+/// name the user chose.
+fn oauth_username(
+  username_claim: Option<&str>,
+  user_info: &serde_json::Value,
+  chosen: Option<&String>,
+) -> LemmyResult<Option<String>> {
+  match username_claim {
+    Some(claim) => Ok(Some(
+      read_user_info(user_info, claim).ok_or(LemmyErrorType::OauthUsernameClaimMissing)?,
+    )),
+    None => Ok(chosen.cloned()),
+  }
+}
+
 fn check_totp_2fa_if_enabled(
   user_view: &LocalUserView,
   totp_token: &Option<String>,
@@ -843,4 +862,49 @@ fn create_welcome_post(local_user: LocalUser, context: &LemmyContext) {
 
     Ok(())
   })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::oauth_username;
+  use lemmy_utils::error::{LemmyErrorType, LemmyResult};
+  use serde_json::json;
+
+  #[test]
+  fn username_claim_overrides_chosen_name() -> LemmyResult<()> {
+    let user_info = json!({ "sub": "1234", "preferred_username": "alice" });
+    let chosen = "mallory".to_string();
+
+    let username = oauth_username(Some("preferred_username"), &user_info, Some(&chosen))?;
+
+    assert_eq!(Some("alice".to_string()), username);
+    Ok(())
+  }
+
+  #[test]
+  fn without_username_claim_the_user_chooses() -> LemmyResult<()> {
+    let user_info = json!({ "sub": "1234", "preferred_username": "alice" });
+    let chosen = "bob".to_string();
+
+    assert_eq!(
+      Some(chosen.clone()),
+      oauth_username(None, &user_info, Some(&chosen))?
+    );
+    assert_eq!(None, oauth_username(None, &user_info, None)?);
+    Ok(())
+  }
+
+  #[test]
+  fn missing_or_empty_username_claim_fails() {
+    let user_info = json!({ "sub": "1234", "preferred_username": "" });
+    let chosen = "bob".to_string();
+
+    for claim in ["preferred_username", "nickname"] {
+      let username = oauth_username(Some(claim), &user_info, Some(&chosen));
+      assert_eq!(
+        Some(LemmyErrorType::OauthUsernameClaimMissing),
+        username.err().map(|e| e.error_type)
+      );
+    }
+  }
 }

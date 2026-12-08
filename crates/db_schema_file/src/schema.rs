@@ -42,6 +42,10 @@ pub mod sql_types {
   pub struct NotificationTypeEnum;
 
   #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
+  #[diesel(postgres_type(name = "low_bandwidth_mode_enum"))]
+  pub struct LowBandwidthModeEnum;
+
+  #[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
   #[diesel(postgres_type(name = "post_listing_mode_enum"))]
   pub struct PostListingModeEnum;
 
@@ -469,6 +473,8 @@ diesel::table! {
         updated_at -> Nullable<Timestamptz>,
         import_user_settings_max_requests -> Int4,
         import_user_settings_interval_seconds -> Int4,
+        resend_verification_email_max_requests -> Int4,
+        resend_verification_email_interval_seconds -> Int4,
     }
 }
 
@@ -488,6 +494,7 @@ diesel::table! {
     use super::sql_types::PostListingModeEnum;
     use super::sql_types::CommentSortTypeEnum;
     use super::sql_types::VoteShowEnum;
+    use super::sql_types::LowBandwidthModeEnum;
 
     local_user (id) {
         id -> Int4,
@@ -529,6 +536,7 @@ diesel::table! {
         default_items_per_page -> Int4,
         invited_by_local_user_id -> Nullable<Int4>,
         show_media -> Bool,
+        low_bandwidth_mode -> LowBandwidthModeEnum,
     }
 }
 
@@ -566,6 +574,7 @@ diesel::table! {
         published_at -> Timestamptz,
         ip -> Nullable<Text>,
         user_agent -> Nullable<Text>,
+        feed_only -> Bool,
     }
 }
 
@@ -685,6 +694,7 @@ diesel::table! {
         published_at -> Timestamptz,
         updated_at -> Nullable<Timestamptz>,
         use_pkce -> Bool,
+        username_claim -> Nullable<Text>,
     }
 }
 

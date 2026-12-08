@@ -23,7 +23,7 @@ use lemmy_db_schema::{
 use lemmy_db_schema_file::{
   PersonId,
   aliases,
-  enums::{CommunityFollowerState, CommunityVisibility, ListingType},
+  enums::{CommunityVisibility, ListingType, ModlogKind},
   newtypes::{CommentId, CommunityId, ModlogId, PostId},
   schema::{comment, community, community_actions, instance, modlog, person, post},
 };
@@ -152,7 +152,7 @@ impl ModlogQuery<'_> {
     if let Some(type_) = self.type_ {
       query = match type_ {
         ModlogKindFilter::All => query,
-        ModlogKindFilter::Other(kind) => query.filter(modlog::kind.eq(kind)),
+        _ => query.filter(modlog::kind.eq(ModlogKind::from(type_))),
       };
     }
 
@@ -161,8 +161,17 @@ impl ModlogQuery<'_> {
         community::id.is_null().or(
           community::visibility
             .ne(CommunityVisibility::Private)
-            .or(community_actions::follow_state.eq(CommunityFollowerState::Accepted)),
+            .or(filter_is_subscribed()),
         ),
+      );
+    }
+
+    // Don't show local_only_private post and comment items to anonymous users
+    if self.local_user.is_none() {
+      query = query.filter(
+        community::id
+          .is_null()
+          .or(community::visibility.ne(CommunityVisibility::LocalOnlyPrivate)),
       );
     }
 
@@ -231,6 +240,7 @@ mod tests {
     community::{Community, CommunityInsertForm},
     instance::Instance,
     local_site::LocalSiteInsertForm,
+    local_user::LocalUserInsertForm,
     modlog::{Modlog, ModlogInsertForm},
     person::{Person, PersonInsertForm},
     post::{Post, PostInsertForm},
@@ -248,14 +258,18 @@ mod tests {
   struct Data {
     instance: Instance,
     timmy: Person,
+    timmy_local_user: LocalUser,
     sara: Person,
     jessica: Person,
     community: Community,
     community_2: Community,
+    community_local_only: Community,
     post: Post,
     post_2: Post,
+    post_local_only: Post,
     comment: Comment,
     comment_2: Comment,
+    comment_local_only: Comment,
     local_site: LocalSite,
   }
 
@@ -270,6 +284,8 @@ mod tests {
 
     let timmy_form = PersonInsertForm::test_form(instance.id, "timmy_rcv");
     let timmy = Person::create(pool, &timmy_form).await?;
+    let timmy_local_user_form = LocalUserInsertForm::test_form(timmy.id);
+    let timmy_local_user = LocalUser::create(pool, &timmy_local_user_form, vec![]).await?;
 
     let sara_form = PersonInsertForm::test_form(instance.id, "sara_rcv");
     let sara = Person::create(pool, &sara_form).await?;
@@ -291,11 +307,28 @@ mod tests {
     );
     let community_2 = Community::create(pool, &community_form_2).await?;
 
+    let community_form = CommunityInsertForm {
+      visibility: Some(CommunityVisibility::LocalOnlyPrivate),
+      ..CommunityInsertForm::new(
+        instance.id,
+        "local only community community crv".to_string(),
+        "pubkey".to_string(),
+      )
+    };
+    let community_local_only = Community::create(pool, &community_form).await?;
+
     let post_form = PostInsertForm::new("A test post crv".into(), timmy.id, community.id);
     let post = Post::create(pool, &post_form).await?;
 
     let new_post_2 = PostInsertForm::new("A test post crv 2".into(), sara.id, community_2.id);
     let post_2 = Post::create(pool, &new_post_2).await?;
+
+    let post_form = PostInsertForm::new(
+      "A local only post crv".into(),
+      timmy.id,
+      community_local_only.id,
+    );
+    let post_local_only = Post::create(pool, &post_form).await?;
 
     // Timmy creates a comment
     let comment_form =
@@ -311,18 +344,30 @@ mod tests {
     );
     let comment_2 = Comment::create(pool, &comment_form_2, None).await?;
 
+    let comment_form = CommentInsertForm::new(
+      timmy.id,
+      post_local_only.id,
+      community_local_only.id,
+      "A local only comment crv".into(),
+    );
+    let comment_local_only = Comment::create(pool, &comment_form, None).await?;
+
     Ok(Data {
       instance,
       local_site,
       timmy,
+      timmy_local_user,
       sara,
       jessica,
       community,
       community_2,
+      community_local_only,
       post,
       post_2,
+      post_local_only,
       comment,
       comment_2,
+      comment_local_only,
     })
   }
 
@@ -455,9 +500,7 @@ mod tests {
 
     // Filter by type
     let modlog_type_filter = ModlogQuery {
-      type_: Some(ModlogKindFilter::Other(
-        ModlogKind::ModChangeCommunityVisibility,
-      )),
+      type_: Some(ModlogKindFilter::ModChangeCommunityVisibility),
       ..Default::default()
     }
     .list(pool, &data.local_site)
@@ -744,6 +787,7 @@ mod tests {
 
     let v = &modlog[15];
     assert_eq!(ModlogKind::ModAddToCommunity, v.modlog.kind);
+    assert!(v.modlog.is_revert);
     assert_eq!(
       Some(data.jessica.id),
       v.target_person.as_ref().map(|a| a.id)
@@ -860,7 +904,7 @@ mod tests {
 
     // Filter by type
     let modlog_type_filter = ModlogQuery {
-      type_: Some(ModlogKindFilter::Other(ModlogKind::ModRemoveComment)),
+      type_: Some(ModlogKindFilter::ModRemoveComment),
       ..Default::default()
     }
     .list(pool, &data.local_site)
@@ -934,7 +978,7 @@ mod tests {
     Modlog::create(pool, &[form]).await?;
 
     let modlog = ModlogQuery {
-      type_: Some(ModlogKindFilter::Other(ModlogKind::ModRemovePost)),
+      type_: Some(ModlogKindFilter::ModRemovePost),
       ..Default::default()
     }
     .list(pool, &data.local_site)
@@ -991,7 +1035,7 @@ mod tests {
 
     // show_bulk: Some(true) now includes bulk and non-bulk (show all)
     let all_with_show_true = ModlogQuery {
-      type_: Some(ModlogKindFilter::Other(ModlogKind::ModRemovePost)),
+      type_: Some(ModlogKindFilter::ModRemovePost),
       show_bulk: Some(true),
       ..Default::default()
     }
@@ -1013,7 +1057,7 @@ mod tests {
 
     // show_bulk: Some(false) returns only the non-bulk entry
     let non_bulk = ModlogQuery {
-      type_: Some(ModlogKindFilter::Other(ModlogKind::ModRemovePost)),
+      type_: Some(ModlogKindFilter::ModRemovePost),
       show_bulk: Some(false),
       ..Default::default()
     }
@@ -1024,13 +1068,63 @@ mod tests {
     assert!(non_bulk[0].modlog.bulk_action_parent_id.is_none());
     // show_bulk: None behaves like false (hide bulk) and returns only the non-bulk entry
     let none_behaviour = ModlogQuery {
-      type_: Some(ModlogKindFilter::Other(ModlogKind::ModRemovePost)),
+      type_: Some(ModlogKindFilter::ModRemovePost),
       ..Default::default()
     }
     .list(pool, &data.local_site)
     .await?
     .items;
     assert_eq!(1, none_behaviour.len());
+
+    cleanup(data, pool).await?;
+
+    Ok(())
+  }
+
+  /// Make sure anonymous users can't see modlog items for local only private communities.
+  #[tokio::test]
+  #[serial]
+  async fn local_only_private_communities() -> LemmyResult<()> {
+    let pool = &build_db_pool_for_tests();
+    let pool = &mut pool.into();
+    let data = init_data(pool).await?;
+
+    // Remove the two local only items
+    let form = ModlogInsertForm::mod_remove_post(
+      data.jessica.id,
+      &data.post_local_only,
+      true,
+      "reason",
+      None,
+    );
+    Modlog::create(pool, &[form]).await?;
+
+    let form = ModlogInsertForm::mod_remove_comment(
+      data.jessica.id,
+      &data.comment_local_only,
+      data.community_local_only.id,
+      true,
+      "reason",
+      None,
+    );
+    Modlog::create(pool, &[form]).await?;
+
+    // A general user shouldn't see any
+    let modlog = ModlogQuery::default()
+      .list(pool, &data.local_site)
+      .await?
+      .items;
+    assert_eq!(0, modlog.len());
+
+    // A logged in user should see them.
+    let modlog = ModlogQuery {
+      local_user: Some(&data.timmy_local_user),
+      ..Default::default()
+    }
+    .list(pool, &data.local_site)
+    .await?
+    .items;
+    assert_eq!(2, modlog.len());
 
     cleanup(data, pool).await?;
 
