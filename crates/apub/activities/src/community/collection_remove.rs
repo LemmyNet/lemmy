@@ -140,7 +140,7 @@ impl Activity for CollectionRemove {
 
         // write mod log
         let form =
-          ModlogInsertForm::mod_add_to_community(actor.id, community.id, remove_mod.id, true);
+          ModlogInsertForm::mod_add_to_community(actor.id, community.id, remove_mod.id, false);
         let action = Modlog::create(&mut context.pool(), &[form]).await?;
         notify_mod_action(action, context);
       }

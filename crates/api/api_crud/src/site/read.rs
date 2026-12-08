@@ -1,5 +1,5 @@
 use actix_web::web::{Data, Json};
-use lemmy_api_utils::{claims::Claims, context::LemmyContext, plugins::LemmyPlugins};
+use lemmy_api_utils::{context::LemmyContext, plugins::LemmyPlugins};
 use lemmy_db_schema::source::{
   actor_language::SiteLanguage,
   language::Language,
@@ -11,7 +11,7 @@ use lemmy_db_schema::source::{
 use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_person::PersonView;
 use lemmy_db_views_site::{SiteView, api::GetSiteResponse};
-use lemmy_utils::{CacheLock, VERSION, build_cache, error::LemmyResult};
+use lemmy_utils::{CacheLock, VERSION, build_short_cache, error::LemmyResult};
 use std::sync::LazyLock;
 
 pub async fn get_site(
@@ -19,7 +19,7 @@ pub async fn get_site(
   context: Data<LemmyContext>,
 ) -> LemmyResult<Json<GetSiteResponse>> {
   // This data is independent from the user account so we can cache it across requests
-  static CACHE: CacheLock<GetSiteResponse> = LazyLock::new(build_cache);
+  static CACHE: CacheLock<GetSiteResponse> = LazyLock::new(build_short_cache);
   let mut site_response = Box::pin(CACHE.try_get_with((), read_site(&context)))
     .await
     .map_err(|e| anyhow::anyhow!("Failed to construct site response: {e}"))?;
@@ -31,12 +31,6 @@ pub async fn get_site(
     .unwrap_or_default()
   {
     site_response.admin_oauth_providers = vec![];
-  }
-
-  // Return the feed-only token so the frontend can generate RSS feed urls
-  if let Some(l) = &local_user_view {
-    site_response.my_feed_token =
-      Some(Claims::get_or_generate_feed_only(l.local_user.id, &context).await?);
   }
 
   Ok(Json(site_response))
@@ -69,7 +63,6 @@ async fn read_site(context: &LemmyContext) -> LemmyResult<GetSiteResponse> {
     oauth_providers,
     admin_oauth_providers,
     active_plugins: LemmyPlugins::metadata(),
-    my_feed_token: None,
     last_application_duration_seconds,
     captcha_enabled: LemmyPlugins::get_or_init().is_captcha_plugin_loaded(),
   })

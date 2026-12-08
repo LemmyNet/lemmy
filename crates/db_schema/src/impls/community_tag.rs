@@ -111,6 +111,7 @@ impl CommunityTag {
             community_tag::display_name.eq(excluded(community_tag::display_name)),
             community_tag::summary.eq(excluded(community_tag::summary)),
             community_tag::deleted.eq(excluded(community_tag::deleted)),
+            community_tag::color.eq(excluded(community_tag::color)),
           ))
           .execute(conn)
           .await?;

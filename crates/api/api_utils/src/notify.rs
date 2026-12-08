@@ -133,7 +133,7 @@ impl NotifyData {
   ) -> LemmyResult<()> {
     let pool = &mut context.pool();
     // TODO: this needs too many queries for each user
-    PersonActions::read_block(pool, potential_blocker_id, self.post.creator_id).await?;
+    PersonActions::read_block(pool, potential_blocker_id, self.creator.id).await?;
     InstanceActions::read_communities_block(pool, potential_blocker_id, self.community.instance_id)
       .await?;
     InstanceActions::read_persons_block(pool, potential_blocker_id, self.creator.instance_id)
@@ -523,16 +523,22 @@ mod tests {
     );
     let sara_comment =
       Comment::create(pool, &sara_comment_form, Some(&data.timmy_comment.path)).await?;
-    NotifyData {
+    let notify_data = NotifyData {
       post: data.timmy_post.clone(),
       comment: Some(sara_comment.clone()),
       creator: data.sara.person.clone(),
       community: data.community.clone(),
       do_send_email: false,
       apub_mentions: None,
-    }
-    .send_internal(context.app_data().clone())
-    .await?;
+    };
+    // Sent twice to make sure duplicate notifications are not created
+    notify_data
+      .clone()
+      .send_internal(context.app_data().clone())
+      .await?;
+    notify_data
+      .send_internal(context.app_data().clone())
+      .await?;
 
     // Ensure that reply + mention only generates a single notification
     let timmy_unread_replies =
@@ -598,6 +604,60 @@ mod tests {
     .list(pool, &data.timmy.person)
     .await?;
     assert_length!(1, timmy_inbox_unread);
+
+    cleanup(data, pool).await?;
+
+    Ok(())
+  }
+
+  #[tokio::test]
+  #[serial]
+  async fn reply_notification_checks_comment_author_block() -> LemmyResult<()> {
+    let context = LemmyContext::init_test_context().await;
+    let pool = &mut context.pool();
+    let data = init_data(pool).await?;
+
+    // Sara blocks jessica, the author of the post
+    let sara_blocks_jessica_form = PersonBlockForm::new(data.sara.person.id, data.jessica.id);
+    PersonActions::block(pool, &sara_blocks_jessica_form).await?;
+
+    // Sara comments on jessicas post, and timmy replies to sara
+    let sara_comment_form = CommentInsertForm::new(
+      data.sara.person.id,
+      data.jessica_post.id,
+      data.community.id,
+      "sara comment".into(),
+    );
+    let sara_comment = Comment::create(pool, &sara_comment_form, None).await?;
+    let timmy_reply_form = CommentInsertForm::new(
+      data.timmy.person.id,
+      data.jessica_post.id,
+      data.community.id,
+      "timmy reply".into(),
+    );
+    let timmy_reply = Comment::create(pool, &timmy_reply_form, Some(&sara_comment.path)).await?;
+    NotifyData {
+      post: data.jessica_post.clone(),
+      comment: Some(timmy_reply.clone()),
+      creator: data.timmy.person.clone(),
+      community: data.community.clone(),
+      do_send_email: false,
+      apub_mentions: None,
+    }
+    .send_internal(context.app_data().clone())
+    .await?;
+
+    // Sara only blocked the post author, not timmy, so she must get the reply
+    let sara_inbox = NotificationQuery::default()
+      .list(pool, &data.sara.person)
+      .await?;
+    assert_length!(1, sara_inbox);
+    if let NotificationData::Comment(comment) = &sara_inbox[0].data {
+      assert_eq!(timmy_reply.id, comment.comment.id);
+      assert_eq!(NotificationType::Reply, sara_inbox[0].notification.kind);
+    } else {
+      panic!("wrong type")
+    };
 
     cleanup(data, pool).await?;
 

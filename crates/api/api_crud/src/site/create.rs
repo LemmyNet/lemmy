@@ -153,17 +153,19 @@ pub async fn create_site(
     import_user_settings_interval_seconds: not_zero(
       data.rate_limit_import_user_settings_interval_seconds,
     ),
+    resend_verification_email_max_requests: data.rate_limit_resend_verification_email_max_requests,
+    resend_verification_email_interval_seconds: not_zero(
+      data.rate_limit_resend_verification_email_interval_seconds,
+    ),
     updated_at: Some(Some(Utc::now())),
   };
 
-  LocalSiteRateLimit::update(&mut context.pool(), &local_site_rate_limit_form).await?;
-
-  let site_view = SiteView::read_local(&mut context.pool()).await?;
-
-  let rate_limit_config =
-    local_site_rate_limit_to_rate_limit_config(&site_view.local_site_rate_limit);
+  let local_site_rate_limit =
+    LocalSiteRateLimit::update(&mut context.pool(), &local_site_rate_limit_form).await?;
+  let rate_limit_config = local_site_rate_limit_to_rate_limit_config(&local_site_rate_limit);
   context.rate_limit_cell().set_config(rate_limit_config);
 
+  let site_view = SiteView::read_local(&mut context.pool()).await?;
   Ok(Json(SiteResponse { site_view }))
 }
 

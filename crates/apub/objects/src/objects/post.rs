@@ -5,6 +5,7 @@ use crate::{
   },
   utils::{
     functions::{
+      append_attachments_to_content_opt,
       check_apub_id_valid_with_strictness,
       context_url,
       generate_to,
@@ -49,7 +50,7 @@ use lemmy_db_schema::source::{
 };
 use lemmy_db_views_community_moderator::CommunityModeratorView;
 use lemmy_db_views_site::SiteView;
-use lemmy_diesel_utils::traits::Crud;
+use lemmy_diesel_utils::{connection::DbPool, traits::Crud};
 use lemmy_utils::{
   error::{LemmyError, LemmyResult},
   spawn_try_task,
@@ -274,9 +275,12 @@ impl Object for ApubPost {
     let alt_text = first_attachment.cloned().and_then(Attachment::alt_text);
 
     let body = read_from_string_or_source_opt(&page.content, &page.media_type, &page.source);
-    let body =
-      append_attachments_to_body(&body, page.attachment.get(1..).unwrap_or_default(), context)
-        .await;
+    let body = append_attachments_to_content_opt(
+      body,
+      page.attachment.get(1..).unwrap_or_default(),
+      context,
+    )
+    .await;
     let body =
       process_markdown_opt(&body, &slur_regex, &url_blocklist, &local_site, context).await?;
     let body = markdown_rewrite_remote_links_opt(body, context).await;
@@ -312,7 +316,7 @@ impl Object for ApubPost {
     let post = Post::upsert_apub(&mut context.pool(), timestamp, &form).await?;
     plugin_hook_after("federated_post_after_receive", &post);
 
-    update_apub_post_tags(&page, &post, context).await?;
+    update_apub_post_tags(&mut context.pool(), &page, &post).await?;
 
     let post_ = post.clone();
     let context_ = context.clone();
@@ -332,43 +336,23 @@ impl Object for ApubPost {
 }
 
 pub async fn update_apub_post_tags(
+  pool: &mut DbPool<'_>,
   page: &Page,
   post: &Post,
-  context: &LemmyContext,
 ) -> LemmyResult<()> {
   let post_tag_ap_ids = page
     .tag
     .iter()
     .filter_map(ApubTag::community_tag_id)
     .collect::<HashSet<_>>();
-  let community_tags =
-    CommunityTag::read_for_community(&mut context.pool(), post.community_id).await?;
+  let community_tags = CommunityTag::read_for_community(pool, post.community_id).await?;
   let post_tags = community_tags
     .into_iter()
     .filter(|t| post_tag_ap_ids.contains(&*t.ap_id.0))
     .map(|t| t.id)
     .collect::<Vec<_>>();
-  update_post_tags(post, &post_tags, context).await?;
+  update_post_tags(pool, post, &post_tags).await?;
   Ok(())
-}
-
-pub async fn append_attachments_to_body(
-  content: &Option<String>,
-  attachments: &[Attachment],
-  context: &Data<LemmyContext>,
-) -> Option<String> {
-  let mut body = content.clone()?;
-  if !attachments.is_empty() {
-    body.push('\n');
-
-    for attachment in attachments {
-      if let Ok(markdown) = attachment.as_markdown(context).await {
-        body.push('\n');
-        body.push_str(&markdown);
-      }
-    }
-  }
-  Some(body)
 }
 
 pub async fn post_nsfw(

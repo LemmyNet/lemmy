@@ -1,17 +1,20 @@
-use crate::federation::{
-  fetch_limit_with_default,
-  fetcher::{
-    resolve_community_identifier,
-    resolve_multi_community_identifier,
-    resolve_person_identifier,
-  },
-  listing_type_with_default,
-  post_sort_type_with_default,
-  post_time_range_seconds_with_default,
+use crate::federation::fetcher::{
+  resolve_community_identifier,
+  resolve_multi_community_identifier,
+  resolve_person_identifier,
 };
 use activitypub_federation::config::Data;
 use actix_web::web::{Json, Query};
-use lemmy_api_utils::{context::LemmyContext, utils::check_private_instance};
+use lemmy_api_utils::{
+  context::LemmyContext,
+  utils::{
+    check_private_instance,
+    fetch_limit_with_default,
+    listing_type_with_default,
+    post_sort_type_with_default,
+    time_range_seconds_with_default,
+  },
+};
 use lemmy_db_schema::source::{keyword_block::LocalUserKeywordBlock, post::PostActions};
 use lemmy_db_schema_file::newtypes::PostId;
 use lemmy_db_views_local_user::LocalUserView;
@@ -83,7 +86,7 @@ pub async fn list_posts(
     data.sort, local_user, local_site,
   ));
   let time_range_seconds =
-    post_time_range_seconds_with_default(data.time_range_seconds, local_user, local_site);
+    time_range_seconds_with_default(data.time_range_seconds, local_user, local_site);
   let limit = Some(fetch_limit_with_default(data.limit, local_user, local_site));
 
   let keyword_blocks = if let Some(local_user) = local_user {

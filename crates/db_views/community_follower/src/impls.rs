@@ -9,7 +9,10 @@ use diesel::{
   select,
 };
 use diesel_async::RunQueryDsl;
-use lemmy_db_schema::utils::queries::filters::filter_is_subscribed;
+use lemmy_db_schema::utils::queries::filters::{
+  filter_is_subscribed,
+  filter_is_subscribed_or_pending,
+};
 use lemmy_db_schema_file::{
   InstanceId,
   PersonId,
@@ -83,7 +86,7 @@ impl CommunityFollowerView {
       .filter(community::deleted.eq(false))
       .filter(community::removed.eq(false))
       .filter(community::local_removed.eq(false))
-      .filter(filter_is_subscribed())
+      .filter(filter_is_subscribed_or_pending())
       .select(Self::as_select())
       .order_by(lower(community::name))
       .load::<CommunityFollowerView>(conn)

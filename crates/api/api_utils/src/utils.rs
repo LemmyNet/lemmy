@@ -18,6 +18,7 @@ use lemmy_db_schema::{
     local_site::LocalSite,
     local_site_rate_limit::LocalSiteRateLimit,
     local_site_url_blocklist::LocalSiteUrlBlocklist,
+    local_user::LocalUser,
     login_token::LoginToken,
     modlog::{Modlog, ModlogInsertForm},
     oauth_account::OAuthAccount,
@@ -32,7 +33,15 @@ use lemmy_db_schema::{
 use lemmy_db_schema_file::{
   InstanceId,
   PersonId,
-  enums::{CommunityFollowerState, ImageMode, RegistrationMode, VoteSettings},
+  enums::{
+    CommentSortType,
+    CommunityFollowerState,
+    ImageMode,
+    ListingType,
+    PostSortType,
+    RegistrationMode,
+    VoteSettings,
+  },
   newtypes::{CommunityId, CommunityTagId, ModlogId, PostId, PostOrCommentId},
 };
 use lemmy_db_views_community_follower_approval::PendingFollowerView;
@@ -42,9 +51,9 @@ use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_site::SiteView;
 use lemmy_diesel_utils::{connection::DbPool, dburl::DbUrl, traits::Crud};
 use lemmy_utils::{
-  CACHE_DURATION_FEDERATION,
   CacheLock,
   MAX_COMMENT_DEPTH_LIMIT,
+  build_long_cache,
   error::{
     LemmyError,
     LemmyErrorExt,
@@ -66,7 +75,6 @@ use lemmy_utils::{
     validation::build_and_check_regex,
   },
 };
-use moka::future::Cache;
 use regex::{Regex, RegexSet, escape};
 use std::{collections::HashSet, sync::LazyLock};
 use totp_rs::{Secret, Totp};
@@ -449,6 +457,7 @@ pub fn local_site_rate_limit_to_rate_limit_config(
     ActionType::Comment => (l.comment_max_requests, l.comment_interval_seconds),
     ActionType::Search => (l.search_max_requests, l.search_interval_seconds),
     ActionType::ImportUserSettings => (l.import_user_settings_max_requests, l.import_user_settings_interval_seconds),
+    ActionType::ResendVerificationEmail => (l.resend_verification_email_max_requests, l.resend_verification_email_interval_seconds),
   }
   .map(|_key, (max_requests, interval)| BucketConfig {
     max_requests: u32::try_from(max_requests).unwrap_or(0),
@@ -457,12 +466,7 @@ pub fn local_site_rate_limit_to_rate_limit_config(
 }
 
 pub async fn slur_regex(context: &LemmyContext) -> LemmyResult<Regex> {
-  static CACHE: CacheLock<Regex> = LazyLock::new(|| {
-    Cache::builder()
-      .max_capacity(1)
-      .time_to_live(CACHE_DURATION_FEDERATION)
-      .build()
-  });
+  static CACHE: CacheLock<Regex> = LazyLock::new(build_long_cache);
   Ok(
     Box::pin(CACHE.try_get_with((), async {
       let local_site = SiteView::read_local(&mut context.pool())
@@ -477,12 +481,7 @@ pub async fn slur_regex(context: &LemmyContext) -> LemmyResult<Regex> {
 }
 
 pub async fn get_url_blocklist(context: &LemmyContext) -> LemmyResult<RegexSet> {
-  static URL_BLOCKLIST: CacheLock<RegexSet> = LazyLock::new(|| {
-    Cache::builder()
-      .max_capacity(1)
-      .time_to_live(CACHE_DURATION_FEDERATION)
-      .build()
-  });
+  static URL_BLOCKLIST: CacheLock<RegexSet> = LazyLock::new(build_long_cache);
 
   Ok(
     URL_BLOCKLIST
@@ -1060,12 +1059,12 @@ pub fn check_comment_depth(comment: &Comment) -> LemmyResult<()> {
 }
 
 pub async fn update_post_tags(
+  pool: &mut DbPool<'_>,
   post: &Post,
   community_tag_ids: &[CommunityTagId],
-  context: &LemmyContext,
 ) -> LemmyResult<()> {
   // validate tags
-  let community_tags = CommunityTag::read_for_community(&mut context.pool(), post.community_id)
+  let community_tags = CommunityTag::read_for_community(pool, post.community_id)
     .await?
     .into_iter()
     .map(|t| t.id)
@@ -1073,8 +1072,90 @@ pub async fn update_post_tags(
   if !community_tags.is_superset(&community_tag_ids.iter().copied().collect()) {
     return Err(LemmyErrorType::TagNotInCommunity.into());
   }
-  PostCommunityTag::update(&mut context.pool(), post, community_tag_ids).await?;
+  PostCommunityTag::update(pool, post, community_tag_ids).await?;
   Ok(())
+}
+
+/// Returns default listing type, depending if the query is for frontpage or community.
+pub fn listing_type_with_default(
+  type_: Option<ListingType>,
+  local_user: Option<&LocalUser>,
+  local_site: &LocalSite,
+  community_id: Option<CommunityId>,
+) -> ListingType {
+  // On frontpage use listing type from param or admin configured default
+  if community_id.is_none() {
+    type_.unwrap_or(
+      local_user
+        .map(|u| u.default_listing_type)
+        .unwrap_or(local_site.default_post_listing_type),
+    )
+  } else {
+    // inside of community show everything
+    ListingType::All
+  }
+}
+
+/// Returns a default instance-level post sort type, if none is given by the user.
+/// Order is type, local user default, then site default.
+pub fn post_sort_type_with_default(
+  type_: Option<PostSortType>,
+  local_user: Option<&LocalUser>,
+  local_site: &LocalSite,
+) -> PostSortType {
+  type_.unwrap_or(
+    local_user
+      .map(|u| u.default_post_sort_type)
+      .unwrap_or(local_site.default_post_sort_type),
+  )
+}
+
+/// Returns a default post_time_range.
+/// Order is the given, then local user default, then site default.
+/// If zero is given, then the output is None.
+pub fn time_range_seconds_with_default(
+  secs: Option<i32>,
+  local_user: Option<&LocalUser>,
+  local_site: &LocalSite,
+) -> Option<i32> {
+  let out = secs
+    .or(local_user.and_then(|u| u.default_post_time_range_seconds))
+    .or(local_site.default_post_time_range_seconds);
+
+  // A zero is an override to None
+  if out.is_some_and(|o| o == 0) {
+    None
+  } else {
+    out
+  }
+}
+
+/// Returns a default instance-level comment sort type, if none is given by the user.
+/// Order is type, local user default, then site default.
+pub fn comment_sort_type_with_default(
+  type_: Option<CommentSortType>,
+  local_user: Option<&LocalUser>,
+  local_site: &LocalSite,
+) -> CommentSortType {
+  type_.unwrap_or(
+    local_user
+      .map(|u| u.default_comment_sort_type)
+      .unwrap_or(local_site.default_comment_sort_type),
+  )
+}
+
+/// Returns a default page fetch limit.
+/// Order is the given, then local user default, then site default.
+pub fn fetch_limit_with_default(
+  limit: Option<i64>,
+  local_user: Option<&LocalUser>,
+  local_site: &LocalSite,
+) -> i64 {
+  limit.unwrap_or(
+    local_user
+      .map(|u| i64::from(u.default_items_per_page))
+      .unwrap_or(i64::from(local_site.default_items_per_page)),
+  )
 }
 
 #[cfg(test)]

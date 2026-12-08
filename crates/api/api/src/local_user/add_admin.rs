@@ -56,7 +56,7 @@ pub async fn add_admin(
   let form = ModlogInsertForm::admin_add(
     &local_user_view.person,
     added_local_user.person.id,
-    !data.added,
+    data.added,
   );
   let action = Modlog::create(&mut context.pool(), &[form]).await?;
   notify_mod_action(action.clone(), &context);

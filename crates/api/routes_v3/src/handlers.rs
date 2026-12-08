@@ -216,20 +216,23 @@ use lemmy_db_views_custom_emoji::api::{CreateCustomEmoji, DeleteCustomEmoji, Edi
 use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_person::api::{BlockPerson, GetPersonDetails};
 use lemmy_db_views_person_content_combined::ListPersonContent;
-use lemmy_db_views_post::api::{
-  CreatePost,
-  CreatePostLike,
-  DeletePost,
-  EditPost,
-  FeaturePost,
-  GetPost,
-  GetPosts,
-  GetSiteMetadata,
-  HidePost,
-  ListPostLikes,
-  LockPost,
-  RemovePost,
-  SavePost,
+use lemmy_db_views_post::{
+  PostView,
+  api::{
+    CreatePost,
+    CreatePostLike,
+    DeletePost,
+    EditPost,
+    FeaturePost,
+    GetPost,
+    GetPosts,
+    GetSiteMetadata,
+    HidePost,
+    ListPostLikes,
+    LockPost,
+    RemovePost,
+    SavePost,
+  },
 };
 use lemmy_db_views_post_comment_combined::PostCommentCombinedView;
 use lemmy_db_views_registration_applications::api::Register;
@@ -1032,15 +1035,26 @@ pub(crate) async fn mark_post_as_read_v3(
   local_user_view: LocalUserView,
 ) -> LemmyResult<Json<PostResponseV3>> {
   let post_ids: Vec<PostId> = data.post_ids.iter().map(|id| PostId(id.0)).collect();
-  PostActions::mark_as_read(&mut context.pool(), local_user_view.person.id, &post_ids).await?;
+  let person_id = local_user_view.person.id;
+  let local_instance_id = local_user_view.person.instance_id;
   let last = post_ids.last().copied().ok_or(LemmyErrorType::NoIdGiven)?;
-  let form = GetPost {
-    id: Some(last),
-    comment_id: None,
-  };
-  let post = get_post(Query(form), context, Some(local_user_view.clone())).await?;
+
+  if data.read {
+    PostActions::mark_as_read(&mut context.pool(), person_id, &post_ids).await?;
+  } else {
+    PostActions::mark_as_unread(&mut context.pool(), person_id, &post_ids).await?;
+  }
+  let post_view = PostView::read(
+    &mut context.pool(),
+    last,
+    Some(&local_user_view.local_user),
+    local_instance_id,
+    false,
+  )
+  .await?;
+
   Ok(Json(PostResponseV3 {
-    post_view: convert_post_view(post.0.post_view),
+    post_view: convert_post_view(post_view),
   }))
 }
 
@@ -1223,11 +1237,18 @@ pub(crate) async fn redirect_pictrs_image(req: HttpRequest, path: Path<String>) 
 pub(crate) async fn redirect_with_query_string(req: HttpRequest, new_path: &str) -> Redirect {
   let query = req.query_string();
 
+  // Convert a few api v3 pictrs get params to v4
+  let rewritten_query = query
+    // Convert thumbnail -> max_size
+    .replace("thumbnail=", "max_size=")
+    // Convert format -> file_type
+    .replace("format=", "file_type=");
+
   // Construct target URL and append original query string
-  let target = if query.is_empty() {
+  let target = if rewritten_query.is_empty() {
     new_path.to_string()
   } else {
-    format!("{new_path}?{query}")
+    format!("{new_path}?{rewritten_query}")
   };
   Redirect::to(target).permanent()
 }
