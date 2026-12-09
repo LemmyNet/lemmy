@@ -33,7 +33,7 @@ impl InCommunity for Follow {
 
     match target {
       Right(Left(community)) => Ok(community),
-      Left(_) | Right(Right(_)) => Err(LemmyErrorType::NotFound.into()),
+      _ => Err(LemmyErrorType::NotFound.into()),
     }
   }
 }
