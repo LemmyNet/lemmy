@@ -54,6 +54,7 @@ use lemmy_diesel_utils::{
 use lemmy_utils::{
   DB_BATCH_SIZE,
   error::{LemmyErrorType, LemmyResult},
+  utils::validation::{INSTANCE_SOFTWARE_MAX_LENGTH, truncate_for_db},
 };
 use std::time::Duration;
 use tracing::{info, warn};
@@ -889,7 +890,12 @@ async fn update_instance_software(
 
   for instance in instances {
     if let Some(form) = build_update_instance_form(&instance.domain, context).await {
-      Instance::update(pool, instance.id, form).await?;
+      // Don't abort on a single failure, otherwise the remaining instances aren't marked as
+      // alive and would stop receiving activities.
+      Instance::update(pool, instance.id, form)
+        .await
+        .inspect_err(|e| warn!("Failed to update instance {}: {e}", instance.domain))
+        .ok();
     }
   }
   info!("Finished updating instances software and versions...");
@@ -953,8 +959,12 @@ async fn build_update_instance_form(
       .ok()?
       .software?;
 
-    instance_form.software = software.name;
-    instance_form.version = software.version;
+    instance_form.software = software
+      .name
+      .map(|n| truncate_for_db(&n, INSTANCE_SOFTWARE_MAX_LENGTH));
+    instance_form.version = software
+      .version
+      .map(|v| truncate_for_db(&v, INSTANCE_SOFTWARE_MAX_LENGTH));
 
     Some(())
   }
