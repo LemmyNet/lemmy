@@ -43,6 +43,14 @@ test("API v3", async () => {
   expect(post.post_view.post).toBeDefined();
   const post_id = post.post_view.post.id;
 
+  await user.markPostAsRead({ post_ids: [post_id], read: true });
+  const read_post = await user.getPost({ id: post_id });
+  expect(read_post.post_view.read).toBe(true);
+
+  await user.markPostAsRead({ post_ids: [post_id], read: false });
+  const unread_post = await user.getPost({ id: post_id });
+  expect(unread_post.post_view.read).toBe(false);
+
   const post_listing = await user.getPosts();
   expect(
     post_listing.posts.find(p => {

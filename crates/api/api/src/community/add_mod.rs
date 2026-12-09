@@ -108,7 +108,7 @@ pub async fn add_mod_to_community(
         local_user_view.person.id,
         tx_data.community_id,
         tx_data.person_id,
-        !tx_data.added,
+        tx_data.added,
       );
       Modlog::create(&mut conn.into(), &[form]).await
     })

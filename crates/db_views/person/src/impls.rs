@@ -17,7 +17,7 @@ use lemmy_db_schema::{
     person::{Person, person_keys as key},
     site::Site,
   },
-  utils::{limit_fetch, queries::filters::filter_is_subscribed},
+  utils::{limit_fetch, queries::filters::filter_is_subscribed_or_pending},
 };
 use lemmy_db_schema_file::{
   InstanceId,
@@ -156,8 +156,9 @@ impl PersonQuery<'_> {
     .into_boxed();
 
     if self.community_id.is_some() {
-      query =
-        query.filter(filter_is_subscribed().or(community_actions::received_ban_at.is_not_null()))
+      query = query.filter(
+        filter_is_subscribed_or_pending().or(community_actions::received_ban_at.is_not_null()),
+      )
     }
 
     if let Some(listing_type) = self.listing_type {

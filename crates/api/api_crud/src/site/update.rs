@@ -161,12 +161,21 @@ pub async fn edit_site(
     import_user_settings_interval_seconds: not_zero(
       data.rate_limit_import_user_settings_interval_seconds,
     ),
+    resend_verification_email_max_requests: data.rate_limit_resend_verification_email_max_requests,
+    resend_verification_email_interval_seconds: not_zero(
+      data.rate_limit_resend_verification_email_interval_seconds,
+    ),
     updated_at: Some(Some(Utc::now())),
   };
 
-  LocalSiteRateLimit::update(&mut context.pool(), &local_site_rate_limit_form)
-    .await
-    .ok();
+  let local_site_rate_limit =
+    LocalSiteRateLimit::update(&mut context.pool(), &local_site_rate_limit_form)
+      .await
+      .ok();
+  if let Some(local_site_rate_limit) = local_site_rate_limit.as_ref() {
+    let rate_limit_config = local_site_rate_limit_to_rate_limit_config(local_site_rate_limit);
+    context.rate_limit_cell().set_config(rate_limit_config);
+  }
 
   if let Some(url_blocklist) = data.blocked_urls.clone() {
     // If this validation changes it must be synced with
@@ -200,11 +209,6 @@ pub async fn edit_site(
   }
 
   let site_view = SiteView::read_local(&mut context.pool()).await?;
-
-  let rate_limit_config =
-    local_site_rate_limit_to_rate_limit_config(&site_view.local_site_rate_limit);
-  context.rate_limit_cell().set_config(rate_limit_config);
-
   Ok(Json(SiteResponse { site_view }))
 }
 

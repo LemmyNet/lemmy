@@ -49,7 +49,7 @@ use lemmy_db_schema::source::{
 };
 use lemmy_db_views_community_moderator::CommunityModeratorView;
 use lemmy_db_views_site::SiteView;
-use lemmy_diesel_utils::traits::Crud;
+use lemmy_diesel_utils::{connection::DbPool, traits::Crud};
 use lemmy_utils::{
   error::{LemmyError, LemmyResult},
   spawn_try_task,
@@ -312,7 +312,7 @@ impl Object for ApubPost {
     let post = Post::upsert_apub(&mut context.pool(), timestamp, &form).await?;
     plugin_hook_after("federated_post_after_receive", &post);
 
-    update_apub_post_tags(&page, &post, context).await?;
+    update_apub_post_tags(&mut context.pool(), &page, &post).await?;
 
     let post_ = post.clone();
     let context_ = context.clone();
@@ -332,23 +332,22 @@ impl Object for ApubPost {
 }
 
 pub async fn update_apub_post_tags(
+  pool: &mut DbPool<'_>,
   page: &Page,
   post: &Post,
-  context: &LemmyContext,
 ) -> LemmyResult<()> {
   let post_tag_ap_ids = page
     .tag
     .iter()
     .filter_map(ApubTag::community_tag_id)
     .collect::<HashSet<_>>();
-  let community_tags =
-    CommunityTag::read_for_community(&mut context.pool(), post.community_id).await?;
+  let community_tags = CommunityTag::read_for_community(pool, post.community_id).await?;
   let post_tags = community_tags
     .into_iter()
     .filter(|t| post_tag_ap_ids.contains(&*t.ap_id.0))
     .map(|t| t.id)
     .collect::<Vec<_>>();
-  update_post_tags(post, &post_tags, context).await?;
+  update_post_tags(pool, post, &post_tags).await?;
   Ok(())
 }
 

@@ -77,7 +77,6 @@ actix-web = { workspace = true }
 actix-web-httpauth = { version = "0.8.3" }
 enum-map = { workspace = true }
 url = { workspace = true }
-moka = { workspace = true }
 urlencoding = { workspace = true }
 webpage = { version = "2.1", default-features = false, features = ["serde"] }
 regex = { workspace = true }

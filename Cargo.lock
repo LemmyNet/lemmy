@@ -3389,7 +3389,6 @@ dependencies = [
  "lemmy_utils 1.0.0-beta.3",
  "mime",
  "mime_guess",
- "moka",
  "pretty_assertions",
  "regex",
  "reqwest",
@@ -3497,7 +3496,6 @@ dependencies = [
  "lemmy_db_views_site",
  "lemmy_diesel_utils",
  "lemmy_utils 1.0.0-beta.3",
- "moka",
  "pretty_assertions",
  "regex",
  "semver",
@@ -3583,7 +3581,6 @@ dependencies = [
  "lemmy_db_schema_file",
  "lemmy_diesel_utils",
  "lemmy_utils 1.0.0-beta.3",
- "moka",
  "pretty_assertions",
  "serde",
  "serde_json",
@@ -3673,6 +3670,7 @@ dependencies = [
  "serial_test",
  "tokio",
  "ts-rs",
+ "url",
 ]
 
 [[package]]

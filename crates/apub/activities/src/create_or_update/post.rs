@@ -128,7 +128,7 @@ impl Activity for CreateOrUpdatePage {
           ..Default::default()
         };
         Post::update(&mut context.pool(), post.id, &form).await?;
-        update_apub_post_tags(&self.object, &post, context).await?;
+        update_apub_post_tags(&mut context.pool(), &self.object, &post).await?;
         return Ok(());
       } else {
         return Err(LemmyErrorType::NotAModerator.into());

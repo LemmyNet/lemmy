@@ -151,6 +151,10 @@ pub struct CreateSite {
   pub rate_limit_search_interval_seconds: Option<i32>,
   pub rate_limit_import_user_settings_max_requests: Option<i32>,
   pub rate_limit_import_user_settings_interval_seconds: Option<i32>,
+  /// Verification email requests per IP or IPv6 /64 subnet. Zero disables requests.
+  pub rate_limit_resend_verification_email_max_requests: Option<i32>,
+  /// Verification email request window in seconds.
+  pub rate_limit_resend_verification_email_interval_seconds: Option<i32>,
   pub federation_enabled: Option<bool>,
   pub registration_mode: Option<RegistrationMode>,
   pub oauth_registration: Option<bool>,
@@ -270,6 +274,10 @@ pub struct EditSite {
   /// The number of settings imports or exports allowed in a given time frame.
   pub rate_limit_import_user_settings_max_requests: Option<i32>,
   pub rate_limit_import_user_settings_interval_seconds: Option<i32>,
+  /// Verification email requests per IP or IPv6 /64 subnet. Zero disables requests.
+  pub rate_limit_resend_verification_email_max_requests: Option<i32>,
+  /// Verification email request window in seconds.
+  pub rate_limit_resend_verification_email_interval_seconds: Option<i32>,
   /// Whether to enable federation.
   pub federation_enabled: Option<bool>,
   /// A list of blocked URLs
@@ -355,8 +363,6 @@ pub struct GetSiteResponse {
   pub admin_oauth_providers: Vec<AdminOAuthProvider>,
   pub blocked_urls: Vec<LocalSiteUrlBlocklist>,
   pub active_plugins: Vec<PluginMetadata>,
-  /// JWT for authenticated RSS feeds (readonly)
-  pub my_feed_token: Option<SensitiveString>,
   /// The number of seconds between the last application published, and approved / denied time.
   ///
   /// Useful for estimating when your application will be approved.
@@ -479,6 +485,8 @@ pub struct MyUserInfo {
   pub person_blocks: Vec<Person>,
   pub keyword_blocks: Vec<String>,
   pub discussion_languages: Vec<LanguageId>,
+  /// JWT for authenticated RSS feeds (readonly)
+  pub my_feed_token: SensitiveString,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq, Hash)]

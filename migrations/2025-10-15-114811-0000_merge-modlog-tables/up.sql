@@ -107,14 +107,14 @@ ALTER TABLE modlog
 INSERT INTO modlog (kind, is_revert, mod_id, target_person_id, published_at)
 SELECT
     'AdminAdd',
-    NOT removed,
+    removed,
     mod_person_id,
     other_person_id,
     published_at
 FROM
     admin_add;
 
-INSERT INTO modlog (kind, reason, is_revert, mod_id, target_person_id, target_instance_id, published_at)
+INSERT INTO modlog (kind, reason, is_revert, mod_id, target_person_id, target_instance_id, expires_at, published_at)
 SELECT
     'AdminBan',
     reason,
@@ -122,6 +122,7 @@ SELECT
     mod_person_id,
     other_person_id,
     p.instance_id,
+    a.expires_at,
     a. published_at
 FROM
     admin_ban a
@@ -218,7 +219,7 @@ FROM
 INSERT INTO modlog (kind, is_revert, mod_id, target_community_id, target_person_id, published_at)
 SELECT
     'ModAddToCommunity',
-    NOT removed,
+    removed,
     mod_person_id,
     community_id,
     other_person_id,
@@ -248,13 +249,14 @@ SELECT
 FROM
     admin_allow_instance;
 
-INSERT INTO modlog (kind, reason, is_revert, mod_id, target_instance_id, published_at)
+INSERT INTO modlog (kind, reason, is_revert, mod_id, target_instance_id, expires_at, published_at)
 SELECT
     'AdminBlockInstance',
     reason,
     NOT blocked,
     admin_person_id,
     instance_id,
+    expires_at,
     published_at
 FROM
     admin_block_instance;
