@@ -113,6 +113,10 @@ Each Lemmy server can set its own moderation policy; appointing site-wide admins
 
 - [Lemmy Administration Docs](https://join-lemmy.org/docs/administration/administration.html)
 
+You can also deploy it on a VPS with NodeRings:
+
+[![Deploy on NodeRings](https://noderings.com/badges/deploy-on-noderings.svg)](https://noderings.com/deploy/lemmy)
+
 ## Lemmy Projects
 
 - [awesome-lemmy - A community driven list of apps and tools for lemmy](https://github.com/dbeley/awesome-lemmy)
