@@ -88,10 +88,14 @@ fn scan_for_identifier(
     }
     if !found_at {
       name.push(c);
-    } else {
+    } else if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-') {
       domain.push(c);
+    } else {
+      break;
     }
   }
+  // punctuation after the identifier (e.g. a full stop) is not part of the domain
+  let domain = domain.trim_end_matches(['.', ':', '-', '_']).to_string();
 
   // check if we found a valid, nonempty identifier
   (!name.is_empty() && !domain.is_empty()).then(|| {
