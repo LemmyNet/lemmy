@@ -190,10 +190,6 @@ impl Object for ApubCommunity {
       process_markdown_opt(&sidebar, &slur_regex, &url_blocklist, &local_site, context).await?;
     let sidebar = markdown_rewrite_remote_links_opt(sidebar, context).await;
 
-    let icon =
-      proxy_image_link_opt_apub(group.icon.clone().map(|i| i.url), &local_site, context).await?;
-    let banner =
-      proxy_image_link_opt_apub(group.image.clone().map(|i| i.url), &local_site, context).await?;
     let visibility = Some(community_visibility(&group));
 
     let summary = group
@@ -218,8 +214,8 @@ impl Object for ApubCommunity {
     let local = group.id.is_local(context);
 
     // Don't let a remote instance overwrite any of these fields.
-    let (followers_url, inbox_url, moderators_url, featured_url) = if local {
-      (None, None, None, None)
+    let (followers_url, inbox_url, moderators_url, featured_url, icon, banner) = if local {
+      (None, None, None, None, None, None)
     } else {
       (
         Some(group.followers.clone().map(Into::into)),
@@ -233,6 +229,14 @@ impl Object for ApubCommunity {
         ),
         Some(group.attributed_to.clone().and_then(AttributedTo::url)),
         Some(group.featured.clone().map(Into::into)),
+        Some(
+          proxy_image_link_opt_apub(group.icon.clone().map(|i| i.url), &local_site, context)
+            .await?,
+        ),
+        Some(
+          proxy_image_link_opt_apub(group.image.clone().map(|i| i.url), &local_site, context)
+            .await?,
+        ),
       )
     };
 
@@ -246,8 +250,8 @@ impl Object for ApubCommunity {
       local: Some(local),
       local_removed: None,
       last_refreshed_at: Some(Utc::now()),
-      icon: Some(icon),
-      banner: Some(banner),
+      icon,
+      banner,
       sidebar: Some(sidebar),
       removed,
       summary: Some(summary),
