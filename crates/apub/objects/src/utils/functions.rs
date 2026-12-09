@@ -18,6 +18,7 @@ use lemmy_db_schema::source::{
   local_site::LocalSite,
 };
 use lemmy_db_schema_file::enums::{ActorType, CommunityVisibility};
+use lemmy_db_views_community_follower_approval::PendingFollowerView;
 use lemmy_db_views_community_moderator::CommunityPersonBanView;
 use lemmy_db_views_site::SiteView;
 use lemmy_diesel_utils::connection::DbPool;
@@ -220,7 +221,16 @@ pub async fn verify_person_in_community(
 ) -> LemmyResult<()> {
   let person = person_id.dereference(context).await?;
   InstanceActions::check_ban(&mut context.pool(), person.id, person.instance_id).await?;
-  CommunityPersonBanView::check(&mut context.pool(), person.id, community.id).await
+  CommunityPersonBanView::check(&mut context.pool(), person.id, community.id).await?;
+  if community.0.local {
+    PendingFollowerView::check_private_community_action(
+      &mut context.pool(),
+      person.id,
+      &community.0,
+    )
+    .await?;
+  }
+  Ok(())
 }
 
 /// Fetches the person and community or site to verify their type, then checks if person is banned
@@ -260,21 +270,41 @@ pub fn verify_visibility(to: &[Url], cc: &[Url], community: &ApubCommunity) -> L
   }
 }
 
-pub async fn append_attachments_to_comment(
+pub async fn append_attachments_to_content(
   content: String,
   attachments: &[Attachment],
   context: &Data<LemmyContext>,
-) -> LemmyResult<String> {
+) -> String {
   let mut content = content;
-  // Don't modify comments with no attachments
+  // Don't modify if there's no attachments
   if !attachments.is_empty() {
-    content += "\n";
+    content.push('\n');
     for attachment in attachments {
-      content = content + "\n" + &attachment.as_markdown(context).await?;
+      // fep-8967 puts links in the attachments collection to federate metadata,
+      // so we don't append them to avoid duplicating links:
+      // https://fediverse.codeberg.page/fep/fep/8967/
+      if content.contains(attachment.clone().url().as_str()) {
+        continue;
+      }
+
+      if let Ok(attachment) = attachment.as_markdown(context).await {
+        content.push('\n');
+        content.push_str(&attachment);
+      }
     }
   }
 
-  Ok(content)
+  content
+}
+
+pub async fn append_attachments_to_content_opt(
+  content: Option<String>,
+  attachments: &[Attachment],
+  context: &Data<LemmyContext>,
+) -> Option<String> {
+  let content =
+    append_attachments_to_content(content.unwrap_or_default(), attachments, context).await;
+  Some(content).filter(|s| !s.is_empty())
 }
 
 pub fn community_visibility(group: &Group) -> CommunityVisibility {

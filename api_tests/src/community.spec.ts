@@ -43,6 +43,7 @@ import {
   resolveFailure,
   expectFailure,
   resolvePostFailure,
+  listCommunityPendingFollows,
 } from "./shared";
 import { AdminAllowInstanceParams } from "lemmy-js-client/dist/types/AdminAllowInstanceParams";
 import {
@@ -909,6 +910,103 @@ test("Multi-community", async () => {
       }),
     p => p.items.map(p => p.post.ap_id).includes(post.post_view.post.ap_id),
   );
+});
+
+test("Multi-community entry follows remote community as system account", async () => {
+  // A private community on beta, so follows show up in its pending list
+  // together with the person who sent them.
+  const betaCommunity = (
+    await createCommunity(beta, randomString(10), "private").then(expectSuccess)
+  ).community_view.community;
+  const alphaCommunity = await resolveCommunity(alpha, betaCommunity.ap_id);
+  expect(alphaCommunity).toBeDefined();
+
+  const multi = await alpha
+    .createMultiCommunity({ name: randomString(10) })
+    .then(expectSuccess);
+  const multiId = multi.multi_community_view.multi.id;
+  const alphaUser = await getMyUser(alpha).then(expectSuccess);
+
+  await alpha
+    .createMultiCommunityEntry({
+      id: multiId,
+      community_id: alphaCommunity!.community.id,
+    })
+    .then(expectSuccess);
+
+  // The follow must come from alpha's system account, not the user who added
+  // the entry.
+  const pending = await waitUntilSuccess(
+    () => listCommunityPendingFollows(beta),
+    p => p.items.some(f => f.community.ap_id === betaCommunity.ap_id),
+  );
+  const follows = pending.items.filter(
+    f => f.community.ap_id === betaCommunity.ap_id,
+  );
+  expect(follows.length).toBe(1);
+  const follower = follows[0].person;
+  expect(follower.ap_id).not.toBe(alphaUser.local_user_view.person.ap_id);
+  expect(follower.ap_id.startsWith("http://lemmy-alpha:8541/")).toBe(true);
+  expect(follower.bot_account).toBe(true);
+
+  // Removing the entry must undo that same follow.
+  await alpha
+    .deleteMultiCommunityEntry({
+      id: multiId,
+      community_id: alphaCommunity!.community.id,
+    })
+    .then(expectSuccess);
+  await waitUntilSuccess(
+    () => listCommunityPendingFollows(beta),
+    p => !p.items.some(f => f.community.ap_id === betaCommunity.ap_id),
+  );
+});
+
+test("Removing a multi-community entry keeps the user's own subscription", async () => {
+  // alpha user follows a beta community themselves
+  const betaCommunity = (await createCommunity(beta).then(expectSuccess))
+    .community_view.community;
+  const alphaCommunity = await resolveCommunity(alpha, betaCommunity.ap_id);
+  await followCommunity(alpha, true, alphaCommunity!.community.id);
+  // beta counts its own creator plus the alpha user
+  const subscribersBefore = (
+    await getCommunity(beta, betaCommunity.id).then(expectSuccess)
+  ).community_view.community.subscribers;
+  expect(subscribersBefore).toBe(2);
+
+  // add the same community to a multi-community, then remove it again
+  const multi = await alpha
+    .createMultiCommunity({ name: randomString(10) })
+    .then(expectSuccess);
+  const entry = {
+    id: multi.multi_community_view.multi.id,
+    community_id: alphaCommunity!.community.id,
+  };
+  await alpha.createMultiCommunityEntry(entry).then(expectSuccess);
+  await alpha.deleteMultiCommunityEntry(entry).then(expectSuccess);
+
+  // Activities from alpha to beta are delivered in order, so once this follow
+  // is accepted, beta has processed everything sent by the calls above.
+  const syncCommunity = (await createCommunity(beta).then(expectSuccess))
+    .community_view.community;
+  const alphaSync = await resolveCommunity(alpha, syncCommunity.ap_id);
+  await followCommunity(alpha, true, alphaSync!.community.id);
+
+  // Alpha still shows the user as subscribed...
+  const alphaView = await getCommunity(
+    alpha,
+    alphaCommunity!.community.id,
+  ).then(expectSuccess);
+  expect(alphaView.community_view.community_actions?.follow_state).toBe(
+    "accepted",
+  );
+  // ...so beta must still count them as a follower. Otherwise beta stops
+  // sending this community's posts to alpha (after its follower cache expires,
+  // up to an hour, which is why this checks the count instead of a new post).
+  const betaView = await getCommunity(beta, betaCommunity.id).then(
+    expectSuccess,
+  );
+  expect(betaView.community_view.community.subscribers).toBe(subscribersBefore);
 });
 
 test("Mark existing community as local-only, ensure it federates", async () => {

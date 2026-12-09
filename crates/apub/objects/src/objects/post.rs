@@ -5,6 +5,7 @@ use crate::{
   },
   utils::{
     functions::{
+      append_attachments_to_content_opt,
       check_apub_id_valid_with_strictness,
       context_url,
       generate_to,
@@ -274,9 +275,12 @@ impl Object for ApubPost {
     let alt_text = first_attachment.cloned().and_then(Attachment::alt_text);
 
     let body = read_from_string_or_source_opt(&page.content, &page.media_type, &page.source);
-    let body =
-      append_attachments_to_body(&body, page.attachment.get(1..).unwrap_or_default(), context)
-        .await;
+    let body = append_attachments_to_content_opt(
+      body,
+      page.attachment.get(1..).unwrap_or_default(),
+      context,
+    )
+    .await;
     let body =
       process_markdown_opt(&body, &slur_regex, &url_blocklist, &local_site, context).await?;
     let body = markdown_rewrite_remote_links_opt(body, context).await;
@@ -349,25 +353,6 @@ pub async fn update_apub_post_tags(
     .collect::<Vec<_>>();
   update_post_tags(pool, post, &post_tags).await?;
   Ok(())
-}
-
-pub async fn append_attachments_to_body(
-  content: &Option<String>,
-  attachments: &[Attachment],
-  context: &Data<LemmyContext>,
-) -> Option<String> {
-  let mut body = content.clone()?;
-  if !attachments.is_empty() {
-    body.push('\n');
-
-    for attachment in attachments {
-      if let Ok(markdown) = attachment.as_markdown(context).await {
-        body.push('\n');
-        body.push_str(&markdown);
-      }
-    }
-  }
-  Some(body)
 }
 
 pub async fn post_nsfw(
