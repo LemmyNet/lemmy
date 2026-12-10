@@ -55,7 +55,12 @@ pub async fn send_follow(
   }
 }
 
+// Wrapper for mod signed accept/reject and community signed accept/reject
+// If community is local, it can sign the accept and reply to follower's instance with an
+// Accept/Reject. Otherwise, the community can't sign, so the
+// mod signs and forwards the accept/reject to the community's instance.
 pub async fn send_accept_or_reject_follow(
+  moderator: Person,
   community_id: CommunityId,
   person_id: PersonId,
   follow_activity_id: Option<DbUrl>,
@@ -63,6 +68,36 @@ pub async fn send_accept_or_reject_follow(
   context: &Data<LemmyContext>,
 ) -> LemmyResult<()> {
   let community = Community::read(&mut context.pool(), community_id).await?;
+
+  if community.local {
+    send_community_signed_accept_or_reject_follow(
+      community,
+      person_id,
+      follow_activity_id,
+      accepted,
+      context,
+    )
+    .await
+  } else {
+    send_mod_signed_accept_or_reject_follow(
+      moderator,
+      community,
+      person_id,
+      follow_activity_id,
+      accepted,
+      context,
+    )
+    .await
+  }
+}
+
+async fn send_community_signed_accept_or_reject_follow(
+  community: Community,
+  person_id: PersonId,
+  follow_activity_id: Option<DbUrl>,
+  accepted: bool,
+  context: &Data<LemmyContext>,
+) -> LemmyResult<()> {
   let person = Person::read(&mut context.pool(), person_id).await?;
 
   // This fallback should never be needed as we always store `community_actions.follow_activity_id`.
@@ -84,15 +119,14 @@ pub async fn send_accept_or_reject_follow(
   }
 }
 
-pub async fn send_mod_signed_accept_or_reject_follow(
+async fn send_mod_signed_accept_or_reject_follow(
   mod_: Person,
-  community_id: CommunityId,
+  community: Community,
   person_id: PersonId,
   follow_activity_id: Option<DbUrl>,
   accepted: bool,
   context: &Data<LemmyContext>,
 ) -> LemmyResult<()> {
-  let community = Community::read(&mut context.pool(), community_id).await?;
   let person = Person::read(&mut context.pool(), person_id).await?;
 
   // This fallback should never be needed as we always store `community_actions.follow_activity_id`.
