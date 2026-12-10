@@ -1,0 +1,11 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/security/v1",
+    "https://mbin.example/contexts"
+  ],
+  "type": "OrderedCollection",
+  "id": "https://mbin.example/m/test/followers",
+  "first": "https://mbin.example/m/test/followers?page=1",
+  "totalItems": 6
+}
