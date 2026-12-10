@@ -56,7 +56,7 @@ pub async fn send_follow(
 }
 
 // Wrapper for mod signed accept/reject and community signed accept/reject
-// If community is local, it can sign the accept and reply to follower's instance with an
+// If community is local, it can sign the activity and reply to follower's instance with an
 // Accept/Reject. Otherwise, the community can't sign, so the
 // mod signs and forwards the accept/reject to the community's instance.
 pub async fn send_accept_or_reject_follow(
