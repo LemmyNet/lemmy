@@ -108,14 +108,6 @@ impl Activity for Update {
         verify_mod_action(&self.actor, object_id, &community, context).await?;
         check_community_deleted_removed(&community)?;
         ApubCommunity::verify(c, &community.ap_id.clone().into(), context).await?;
-
-        // Remotely set community icon and banner must not point to local domain, otherwise an
-        // attacker could delete arbitrary local images by adding them as banner, then calling
-        // `delete_community_banner` from a local moderator account.
-        if community.local {
-          verify_domains_match_opt(self.actor(), &c.icon.clone().map(|i| i.url))?;
-          verify_domains_match_opt(self.actor(), &c.image.as_ref().map(|i| i.url.clone()))?;
-        }
       }
       Either::Right(m) => {
         verify_urls_match(m.attributed_to.inner(), self.actor())?;
@@ -126,9 +118,23 @@ impl Activity for Update {
   }
 
   async fn receive(self, context: &Data<Self::DataType>) -> LemmyResult<()> {
-    match &self.object {
-      Either::Left(c) => {
+    match self.object.clone() {
+      Either::Left(mut c) => {
         let old_community = self.community(context).await?;
+
+        // Remotely set community icon and banner must not point to local domain, otherwise an
+        // attacker could delete arbitrary local images by adding them as banner, then calling
+        // `delete_community_banner` from a local moderator account.
+        if old_community.local {
+          if verify_domains_match_opt(self.actor(), &c.icon.clone().map(|i| i.url)).is_err() {
+            c.icon = None;
+          }
+          if verify_domains_match_opt(self.actor(), &c.image.as_ref().map(|i| i.url.clone()))
+            .is_err()
+          {
+            c.image = None;
+          }
+        }
 
         let community = ApubCommunity::from_json(c.clone(), context).await?;
 
