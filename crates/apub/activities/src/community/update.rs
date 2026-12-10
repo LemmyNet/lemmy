@@ -15,7 +15,7 @@ use lemmy_api_utils::{context::LemmyContext, utils::check_community_deleted_remo
 use lemmy_apub_objects::{
   objects::{community::ApubCommunity, multi_community::ApubMultiCommunity, person::ApubPerson},
   utils::{
-    functions::{generate_to, verify_mod_action, verify_visibility},
+    functions::{generate_to, verify_domains_match_opt, verify_mod_action, verify_visibility},
     protocol::InCommunity,
   },
 };
@@ -108,6 +108,14 @@ impl Activity for Update {
         verify_mod_action(&self.actor, object_id, &community, context).await?;
         check_community_deleted_removed(&community)?;
         ApubCommunity::verify(c, &community.ap_id.clone().into(), context).await?;
+
+        // Remotely set community icon and banner must not point to local domain, otherwise an
+        // attacker could delete arbitrary local images by adding them as banner, then calling
+        // `delete_community_banner` from a local moderator account.
+        if community.local {
+          verify_domains_match_opt(self.actor(), &c.icon.clone().map(|i| i.url))?;
+          verify_domains_match_opt(self.actor(), &c.image.as_ref().map(|i| i.url.clone()))?;
+        }
       }
       Either::Right(m) => {
         verify_urls_match(m.attributed_to.inner(), self.actor())?;
