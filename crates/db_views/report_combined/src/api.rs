@@ -20,8 +20,12 @@ use serde_with::skip_serializing_none;
 #[cfg_attr(feature = "ts-rs", ts(optional_fields, export))]
 /// List reports.
 pub struct ListReports {
-  /// Only shows reports that a local admin or mod has not resolved. A remote resolve does not
-  /// clear this.
+  /// Only shows reports that still need a local review.
+  ///
+  /// A remote resolve leaves the report here when a local person is the reporter, the reported
+  /// object was created on this instance, a comment replies to a local person, or the report
+  /// violates instance rules. Other remote resolves leave this list. Federation does not write
+  /// `resolved_locally`.
   pub unresolved_only: Option<bool>,
   /// Filter the type of report.
   pub type_: Option<ReportType>,
