@@ -26,7 +26,7 @@ use lemmy_api_utils::{
 };
 use lemmy_db_schema::{
   source::{
-    multi_community::{MultiCommunity, MultiCommunityInsertForm},
+    multi_community::{MultiCommunity, MultiCommunityUpsertForm},
     person::Person,
   },
   traits::ApubActor,
@@ -148,37 +148,39 @@ impl Object for ApubMultiCommunity {
     let sidebar = read_from_string_or_source_opt(&json.summary, &None, &json.source);
     let sidebar =
       process_markdown_opt(&sidebar, &slur_regex, &url_blocklist, &local_site, context).await?;
-    let sidebar = markdown_rewrite_remote_links_opt(sidebar, context).await;
-    if let Some(sidebar) = &sidebar {
+    let sidebar = Some(markdown_rewrite_remote_links_opt(sidebar, context).await);
+    if let Some(Some(sidebar)) = &sidebar {
       is_valid_body_field(sidebar, false)?;
     }
 
-    let summary = json
-      .description
-      .clone()
-      .as_deref()
-      .map(|d| truncate_for_db(d, SITE_SUMMARY_MAX_LENGTH))
-      .map(|s| remove_slurs(&s, &slur_regex));
-    if let Some(summary) = &summary {
+    let summary = Some(
+      json
+        .description
+        .clone()
+        .as_deref()
+        .map(|d| truncate_for_db(d, SITE_SUMMARY_MAX_LENGTH))
+        .map(|s| remove_slurs(&s, &slur_regex)),
+    );
+    if let Some(Some(summary)) = &summary {
       summary_length_check(summary)?;
     }
 
     let name = json.preferred_username.clone();
-    let title = json.name.map(|t| remove_slurs(&t, &slur_regex));
-    if let Some(title) = &title {
+    let title = Some(json.name.map(|t| remove_slurs(&t, &slur_regex)));
+    if let Some(Some(title)) = &title {
       is_valid_display_name(title)?;
     }
 
-    let form = MultiCommunityInsertForm {
+    let form = MultiCommunityUpsertForm {
       creator_id: creator.id,
       instance_id: creator.instance_id,
       name,
-      ap_id: Some(json.id.into()),
+      ap_id: json.id.into(),
       local: Some(false),
       title,
       summary,
       sidebar,
-      public_key: json.public_key.public_key_pem,
+      public_key: Some(json.public_key.public_key_pem),
       private_key: None,
       inbox_url: Some(json.inbox.into()),
       following_url: Some(json.following.clone().into()),
