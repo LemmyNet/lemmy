@@ -41,7 +41,7 @@ UPDATE
 SET
     resolved_locally = resolved;
 
--- The unresolved queue now filters on `resolved_locally`, oldest first.
+-- The open queue starts from reports a local admin or mod has not closed.
 DROP INDEX idx_report_combined_published_asc;
 
 CREATE INDEX idx_report_combined_published_asc ON report_combined (resolved_locally, published_at, id);

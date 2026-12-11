@@ -112,7 +112,8 @@ pub(crate) async fn receive_remove_action(
       if community.local {
         return Err(UntranslatedError::OnlyLocalAdminCanRemoveCommunity.into());
       }
-      // Incoming remove does not write `resolved_locally`, so the local queue stays open.
+      // Incoming remove sets `resolved` only. The open queue keeps this copy when it still has
+      // local interest.
       CommunityReport::resolve_all_for_object_apub(&mut context.pool(), community.id, actor.id)
         .await?;
       let community_owner =
