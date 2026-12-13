@@ -35,4 +35,11 @@ mod tests {
     test_json::<GroupFeatured>("assets/mastodon/collections/featured.json")?;
     Ok(())
   }
+
+  #[test]
+  fn test_parse_mbin_collections() -> LemmyResult<()> {
+    let followers = test_json::<GroupFollowers>("assets/mbin/collections/group_followers.json")?;
+    assert_eq!(followers.inner().total_items, 6);
+    Ok(())
+  }
 }
