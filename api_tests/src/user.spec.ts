@@ -366,6 +366,58 @@ test("Admins can view and ban deleted accounts", async () => {
   expect(userContent.items[0].post.removed).toBe(true);
 });
 
+test("Disallow remote admins to ban/remove local user", async () => {
+  // Register user on alpha
+  const user = await registerUser(alpha, alphaUrl);
+
+  let myUser = await getMyUser(user).then(expectSuccess);
+  const apShortname = `${myUser.local_user_view.person.name}@lemmy-alpha:8541`;
+
+  // Create post in an alpha community
+  const alphaCommunity = await resolveCommunity(user, "main@lemmy-alpha:8541");
+  if (!alphaCommunity) {
+    throw new Error("Missing alpha community");
+  }
+
+  const postRes = await createPost(user, alphaCommunity.community.id).then(
+    expectSuccess,
+  );
+
+  // Resolve alpha user from beta
+  const resolvedAlphaUserOnBeta = await resolvePerson(beta, apShortname);
+
+  if (!resolvedAlphaUserOnBeta) {
+    throw new Error("Could not resolve user on beta");
+  }
+
+  // Ban and delete user on alpha from beta as admin
+  const banRemoveUser = await banPersonFromSite(
+    beta,
+    resolvedAlphaUserOnBeta.person.id,
+    true,
+    true,
+  ).then(expectSuccess);
+
+  // Give the ban time to federate to alpha
+  await new Promise(resolve => setTimeout(resolve, 5000));
+
+  // Make sure user on remote is banned
+  expect(banRemoveUser.person_view.banned).toBe(true);
+  // Banning a remote user does not mark them as deleted
+  expect(banRemoveUser.person_view.person.deleted).toBe(false);
+
+  // Make sure user on local remains unbanned and undeleted
+  myUser = await getMyUser(user).then(expectSuccess);
+  expect(myUser.local_user_view.banned).toBe(false);
+  expect(myUser.local_user_view.person.deleted).toBe(false);
+
+  // Make sure alpha's user local content is preserved
+  const postAfterBan = await getPost(alpha, postRes.post_view.post.id).then(
+    expectSuccess,
+  );
+  expect(postAfterBan.post_view.post.removed).toBe(false);
+});
+
 test("Make sure a denied user is given denial reason", async () => {
   const username = randomString(10);
   const appAnswer = "My application answer";
