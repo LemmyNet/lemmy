@@ -41,7 +41,8 @@ UPDATE
 SET
     resolved_locally = resolved;
 
--- The open queue starts from reports a local admin or mod has not closed.
+-- The open queue starts from reports a local admin or mod has not closed. A remote resolve stays
+-- when the reporter or the reported item's creator is local.
 DROP INDEX idx_report_combined_published_asc;
 
 CREATE INDEX idx_report_combined_published_asc ON report_combined (resolved_locally, published_at, id);

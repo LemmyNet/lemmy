@@ -22,11 +22,9 @@ use serde_with::skip_serializing_none;
 pub struct ListReports {
   /// Only shows reports that still need a local review.
   ///
-  /// A remote resolve leaves the report here when a local person filed it, a local person created
-  /// the reported object, the post or private message was created on this instance, a comment
-  /// replies to a local person, the report is about a community on this instance, or it violates
-  /// instance rules. Other remote resolves leave this list. Federation does not write
-  /// `resolved_locally`.
+  /// A remote resolve leaves the report here when the reporter or the reported item's creator is
+  /// a local person. A community report has no item creator, so only a local reporter keeps it.
+  /// Other remote resolves leave this list. Federation does not write `resolved_locally`.
   pub unresolved_only: Option<bool>,
   /// Filter the type of report.
   pub type_: Option<ReportType>,

@@ -112,8 +112,8 @@ pub(crate) async fn receive_remove_action(
       if community.local {
         return Err(UntranslatedError::OnlyLocalAdminCanRemoveCommunity.into());
       }
-      // Incoming remove sets `resolved` only. The open queue keeps this copy when it still has
-      // local interest.
+      // Incoming remove sets `resolved` only. A community report has no item creator, so the open
+      // queue keeps it only when the reporter is local.
       CommunityReport::resolve_all_for_object_apub(&mut context.pool(), community.id, actor.id)
         .await?;
       let community_owner =
