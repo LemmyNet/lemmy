@@ -176,8 +176,8 @@ impl Object for ApubCommunity {
       &group
         .attributed_to
         .clone()
-        .and_then(|a| a.url())
-        .map(|a| a.into()),
+        .and_then(AttributedTo::url)
+        .map(Into::into),
     )?;
     verify_domains_match_opt(group.id.inner(), &group.featured)?;
     verify_domains_match_opt(group.id.inner(), &group.icon.clone().map(|i| i.url))?;
