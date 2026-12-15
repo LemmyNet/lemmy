@@ -30,6 +30,7 @@ use lemmy_db_schema::{
   source::{
     activity::ActivitySendTargets,
     community::{Community, CommunityModerator, CommunityModeratorForm},
+    local_user::LocalUser,
     moderator::{ModAddCommunity, ModAddCommunityForm, ModFeaturePost, ModFeaturePostForm},
     person::Person,
     post::{Post, PostUpdateForm},
@@ -140,9 +141,23 @@ impl ActivityHandler for CollectionAdd {
           .dereference(context)
           .await?;
 
+        let new_mod_id = new_mod.id;
+
+        // If it's a local community, check if the actor is a higher mod than the removed mod.
+        // For remote communities we trust that the mod info is correct (because we may not have
+        // complete info to validate it).
+        if community.local {
+          LocalUser::is_higher_mod_or_admin_check(
+            &mut context.pool(),
+            community.id,
+            actor.id,
+            vec![new_mod_id],
+          )
+          .await?;
+        }
+
         // If we had to refetch the community while parsing the activity, then the new mod has
         // already been added. Skip it here as it would result in a duplicate key error.
-        let new_mod_id = new_mod.id;
         let moderated_communities =
           CommunityModerator::get_person_moderated_communities(&mut context.pool(), new_mod_id)
             .await?;
