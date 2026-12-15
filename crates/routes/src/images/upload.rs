@@ -13,6 +13,7 @@ use lemmy_db_schema::source::{
   person::{Person, PersonUpdateForm},
   site::{Site, SiteUpdateForm},
 };
+use lemmy_db_schema_file::newtypes::CommunityId;
 use lemmy_db_views_community::api::CommunityIdQuery;
 use lemmy_db_views_local_image::api::UploadImageResponse;
 use lemmy_db_views_local_user::LocalUserView;
@@ -41,7 +42,16 @@ pub async fn upload_image(
   }
 
   Ok(Json(
-    do_upload_image(req, body, Other, &local_user_view, &local_site, &context).await?,
+    do_upload_image(
+      req,
+      body,
+      Other,
+      None,
+      &local_user_view,
+      &local_site,
+      &context,
+    )
+    .await?,
   ))
 }
 
@@ -53,7 +63,16 @@ pub async fn upload_user_avatar(
 ) -> LemmyResult<Json<UploadImageResponse>> {
   let local_site = SiteView::read_local(&mut context.pool()).await?.local_site;
 
-  let image = do_upload_image(req, body, Avatar, &local_user_view, &local_site, &context).await?;
+  let image = do_upload_image(
+    req,
+    body,
+    Avatar,
+    None,
+    &local_user_view,
+    &local_site,
+    &context,
+  )
+  .await?;
   delete_old_image(&local_user_view.person.avatar, &context).await?;
 
   let form = PersonUpdateForm {
@@ -73,7 +92,16 @@ pub async fn upload_user_banner(
 ) -> LemmyResult<Json<UploadImageResponse>> {
   let local_site = SiteView::read_local(&mut context.pool()).await?.local_site;
 
-  let image = do_upload_image(req, body, Banner, &local_user_view, &local_site, &context).await?;
+  let image = do_upload_image(
+    req,
+    body,
+    Banner,
+    None,
+    &local_user_view,
+    &local_site,
+    &context,
+  )
+  .await?;
   delete_old_image(&local_user_view.person.banner, &context).await?;
 
   let form = PersonUpdateForm {
@@ -97,7 +125,16 @@ pub async fn upload_community_icon(
   let community: Community = Community::read(&mut context.pool(), query.id).await?;
   is_mod_or_admin(&mut context.pool(), &local_user_view, community.id).await?;
 
-  let image = do_upload_image(req, body, Avatar, &local_user_view, &local_site, &context).await?;
+  let image = do_upload_image(
+    req,
+    body,
+    Avatar,
+    Some(community.id),
+    &local_user_view,
+    &local_site,
+    &context,
+  )
+  .await?;
   delete_old_image(&community.icon, &context).await?;
 
   let form = CommunityUpdateForm {
@@ -121,7 +158,16 @@ pub async fn upload_community_banner(
   let community: Community = Community::read(&mut context.pool(), query.id).await?;
   is_mod_or_admin(&mut context.pool(), &local_user_view, community.id).await?;
 
-  let image = do_upload_image(req, body, Banner, &local_user_view, &local_site, &context).await?;
+  let image = do_upload_image(
+    req,
+    body,
+    Banner,
+    Some(community.id),
+    &local_user_view,
+    &local_site,
+    &context,
+  )
+  .await?;
   delete_old_image(&community.banner, &context).await?;
 
   let form = CommunityUpdateForm {
@@ -145,7 +191,16 @@ pub async fn upload_site_icon(
     site, local_site, ..
   } = SiteView::read_local(&mut context.pool()).await?;
 
-  let image = do_upload_image(req, body, Avatar, &local_user_view, &local_site, &context).await?;
+  let image = do_upload_image(
+    req,
+    body,
+    Avatar,
+    None,
+    &local_user_view,
+    &local_site,
+    &context,
+  )
+  .await?;
   delete_old_image(&site.icon, &context).await?;
 
   let form = SiteUpdateForm {
@@ -169,7 +224,16 @@ pub async fn upload_site_banner(
     site, local_site, ..
   } = SiteView::read_local(&mut context.pool()).await?;
 
-  let image = do_upload_image(req, body, Banner, &local_user_view, &local_site, &context).await?;
+  let image = do_upload_image(
+    req,
+    body,
+    Banner,
+    None,
+    &local_user_view,
+    &local_site,
+    &context,
+  )
+  .await?;
   delete_old_image(&site.banner, &context).await?;
 
   let form = SiteUpdateForm {
@@ -185,6 +249,7 @@ async fn do_upload_image(
   req: HttpRequest,
   body: Payload,
   upload_type: UploadType,
+  community_id: Option<CommunityId>,
   local_user_view: &LocalUserView,
   local_site: &LocalSite,
   context: &Data<LemmyContext>,
@@ -249,6 +314,7 @@ async fn do_upload_image(
       pictrs_alias: image.file.clone(),
       person_id: local_user_view.person.id,
       thumbnail_for_post_id: None,
+      community_id,
     };
 
     let protocol_and_hostname = context.settings().get_protocol_and_hostname();
