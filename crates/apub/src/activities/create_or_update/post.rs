@@ -1,7 +1,7 @@
 use crate::{
   activities::{
     check_community_deleted_or_removed,
-    community::send_activity_in_community,
+    community::{announce::can_accept_activity_in_community, send_activity_in_community},
     generate_activity_id,
     verify_is_public,
     verify_person_in_community,
@@ -108,6 +108,7 @@ impl ActivityHandler for CreateOrUpdatePage {
   async fn verify(&self, context: &Data<LemmyContext>) -> LemmyResult<()> {
     verify_is_public(&self.to, &self.cc)?;
     let community = self.community(context).await?;
+    can_accept_activity_in_community(Some(&community), context).await?;
     verify_person_in_community(&self.actor, &community, context).await?;
     check_community_deleted_or_removed(&community)?;
     verify_domains_match(self.actor.inner(), self.object.id.inner())?;

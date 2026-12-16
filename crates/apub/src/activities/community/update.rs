@@ -1,6 +1,6 @@
 use crate::{
   activities::{
-    community::send_activity_in_community,
+    community::{announce::can_accept_activity_in_community, send_activity_in_community},
     generate_activity_id,
     verify_is_public,
     verify_mod_action,
@@ -79,6 +79,7 @@ impl ActivityHandler for UpdateCommunity {
   async fn verify(&self, context: &Data<Self::DataType>) -> LemmyResult<()> {
     verify_is_public(&self.to, &self.cc)?;
     let community = self.community(context).await?;
+    can_accept_activity_in_community(Some(&community), context).await?;
     verify_person_in_community(&self.actor, &community, context).await?;
     verify_mod_action(&self.actor, &community, context).await?;
     ApubCommunity::verify(&self.object, &community.actor_id.clone().into(), context).await?;

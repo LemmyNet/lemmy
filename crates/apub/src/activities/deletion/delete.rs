@@ -1,11 +1,12 @@
 use crate::{
   activities::{
+    community::announce::can_accept_activity_in_community,
     deletion::{receive_delete_action, verify_delete_activity, DeletableObjects},
     generate_activity_id,
   },
   insert_received_activity,
   objects::person::ApubPerson,
-  protocol::{activities::deletion::delete::Delete, IdOrNestedObject},
+  protocol::{activities::deletion::delete::Delete, IdOrNestedObject, InCommunity},
 };
 use activitypub_federation::{config::Data, kinds::activity::DeleteType, traits::ActivityHandler};
 use lemmy_api_common::context::LemmyContext;
@@ -45,6 +46,9 @@ impl ActivityHandler for Delete {
 
   #[tracing::instrument(skip_all)]
   async fn verify(&self, context: &Data<Self::DataType>) -> LemmyResult<()> {
+    // Community is only present for post/comment/community deletions, not user deletions.
+    let community = self.community(context).await.ok();
+    can_accept_activity_in_community(community.as_ref(), context).await?;
     verify_delete_activity(self, self.summary.is_some(), context).await?;
     Ok(())
   }

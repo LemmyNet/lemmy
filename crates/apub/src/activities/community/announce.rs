@@ -60,7 +60,7 @@ impl ActivityHandler for RawAnnouncableActivities {
 
     // Need to treat community as optional here because `Delete/PrivateMessage` gets routed through
     let community = activity.community(context).await.ok();
-    can_accept_activity_in_community(&community, context).await?;
+    can_accept_activity_in_community(community.as_ref(), context).await?;
 
     // verify and receive activity
     activity.verify(context).await?;
@@ -171,7 +171,7 @@ impl ActivityHandler for AnnounceActivity {
 
     let community = object.community(context).await?;
     verify_urls_match(community.actor_id.inner(), self.actor.inner())?;
-    can_accept_activity_in_community(&Some(community), context).await?;
+    can_accept_activity_in_community(Some(&community), context).await?;
 
     // verify here in order to avoid fetching the object twice over http
     object.verify(context).await?;
@@ -210,8 +210,8 @@ impl TryFrom<AnnouncableActivities> for RawAnnouncableActivities {
 /// TODO: This means mentions dont work if the community has no local followers. Can be fixed
 ///       by checking if any local user is in to/cc fields of activity. Anyway this is a minor
 ///       problem compared to receiving unsolicited posts.
-async fn can_accept_activity_in_community(
-  community: &Option<ApubCommunity>,
+pub(crate) async fn can_accept_activity_in_community(
+  community: Option<&ApubCommunity>,
   context: &Data<LemmyContext>,
 ) -> LemmyResult<()> {
   if let Some(community) = community {

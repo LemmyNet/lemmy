@@ -1,5 +1,10 @@
 use crate::{
-  activities::{generate_activity_id, send_lemmy_activity, verify_person_in_community},
+  activities::{
+    community::announce::can_accept_activity_in_community,
+    generate_activity_id,
+    send_lemmy_activity,
+    verify_person_in_community,
+  },
   insert_received_activity,
   objects::{community::ApubCommunity, instance::ApubSite, person::ApubPerson},
   protocol::{
@@ -101,6 +106,7 @@ impl ActivityHandler for Report {
   #[tracing::instrument(skip_all)]
   async fn verify(&self, context: &Data<Self::DataType>) -> LemmyResult<()> {
     let community = self.community(context).await?;
+    can_accept_activity_in_community(Some(&community), context).await?;
     verify_person_in_community(&self.actor, &community, context).await?;
     Ok(())
   }

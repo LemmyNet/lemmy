@@ -1,7 +1,7 @@
 use crate::{
   activities::{
     block::{generate_cc, SiteOrCommunity},
-    community::send_activity_in_community,
+    community::{announce::can_accept_activity_in_community, send_activity_in_community},
     generate_activity_id,
     send_lemmy_activity,
     verify_is_public,
@@ -147,6 +147,7 @@ impl ActivityHandler for BlockUser {
         verify_domains_match(&site.id(), self.object.inner())?;
       }
       SiteOrCommunity::Community(community) => {
+        can_accept_activity_in_community(Some(&community), context).await?;
         verify_person_in_community(&self.actor, &community, context).await?;
         verify_mod_action(&self.actor, &community, context).await?;
       }
