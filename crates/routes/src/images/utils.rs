@@ -10,6 +10,8 @@ use diesel::NotFound;
 use futures::stream::{Stream, StreamExt};
 use http::HeaderValue;
 use lemmy_api_utils::{context::LemmyContext, request::delete_image_alias};
+use lemmy_db_schema::source::images::LocalImage;
+use lemmy_db_schema_file::newtypes::CommunityId;
 use lemmy_diesel_utils::dburl::DbUrl;
 use lemmy_utils::{REQWEST_TIMEOUT, error::LemmyResult};
 use reqwest_middleware::RequestBuilder;
@@ -103,6 +105,19 @@ pub(super) async fn delete_old_image(
   if let Some(old_image) = old_image {
     let alias = old_image.as_str().split('/').next_back().ok_or(NotFound)?;
     delete_image_alias(alias, context).await?;
+  }
+  Ok(())
+}
+
+/// Only allow deleting or replacing images which were uploaded for this community.
+pub(super) async fn validate_community_image(
+  old_image: &Option<DbUrl>,
+  community_id: CommunityId,
+  context: &Data<LemmyContext>,
+) -> LemmyResult<()> {
+  if let Some(old_image) = old_image {
+    let alias = old_image.as_str().split('/').next_back().ok_or(NotFound)?;
+    LocalImage::validate_by_alias_and_community(&mut context.pool(), alias, community_id).await?;
   }
   Ok(())
 }

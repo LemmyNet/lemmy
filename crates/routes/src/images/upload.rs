@@ -1,4 +1,4 @@
-use super::utils::{adapt_request, delete_old_image, make_send};
+use super::utils::{adapt_request, delete_old_image, make_send, validate_community_image};
 use UploadType::*;
 use actix_web::{self, HttpRequest, web::*};
 use lemmy_api_utils::{
@@ -135,7 +135,12 @@ pub async fn upload_community_icon(
     &context,
   )
   .await?;
-  delete_old_image(&community.icon, &context).await?;
+  if validate_community_image(&community.icon, community.id, &context)
+    .await
+    .is_ok()
+  {
+    delete_old_image(&community.icon, &context).await?;
+  }
 
   let form = CommunityUpdateForm {
     icon: Some(Some(image.image_url.clone().into())),
@@ -168,7 +173,12 @@ pub async fn upload_community_banner(
     &context,
   )
   .await?;
-  delete_old_image(&community.banner, &context).await?;
+  if validate_community_image(&community.banner, community.id, &context)
+    .await
+    .is_ok()
+  {
+    delete_old_image(&community.banner, &context).await?;
+  }
 
   let form = CommunityUpdateForm {
     banner: Some(Some(image.image_url.clone().into())),

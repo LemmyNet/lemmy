@@ -1,9 +1,9 @@
-use super::utils::delete_old_image;
+use super::utils::{delete_old_image, validate_community_image};
 use actix_web::web::*;
 use lemmy_api_utils::{
   context::LemmyContext,
   request::{delete_image_alias, purge_image_from_pictrs},
-  utils::is_admin,
+  utils::{is_admin, is_mod_or_admin},
 };
 use lemmy_db_schema::source::{
   community::{Community, CommunityUpdateForm},
@@ -16,7 +16,7 @@ use lemmy_db_views_local_image::api::DeleteImageParams;
 use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_site::{SiteView, api::SuccessResponse};
 use lemmy_diesel_utils::traits::Crud;
-use lemmy_utils::error::{LemmyErrorType, LemmyResult};
+use lemmy_utils::error::LemmyResult;
 
 pub async fn delete_site_icon(
   context: Data<LemmyContext>,
@@ -56,19 +56,12 @@ pub async fn delete_site_banner(
 pub async fn delete_community_icon(
   Json(data): Json<CommunityIdQuery>,
   context: Data<LemmyContext>,
-  _local_user_view: LocalUserView,
+  local_user_view: LocalUserView,
 ) -> LemmyResult<Json<SuccessResponse>> {
   let community = Community::read(&mut context.pool(), data.id).await?;
+  is_mod_or_admin(&mut context.pool(), &local_user_view, community.id).await?;
 
-  // Only allow deleting images which were uploaded for this community.
-  if let Some(icon) = &community.icon {
-    let alias = icon
-      .as_str()
-      .split('/')
-      .next_back()
-      .ok_or(LemmyErrorType::NotFound)?;
-    LocalImage::validate_by_alias_and_community(&mut context.pool(), alias, community.id).await?;
-  }
+  validate_community_image(&community.icon, community.id, &context).await?;
 
   delete_old_image(&community.icon, &context).await?;
 
@@ -84,19 +77,12 @@ pub async fn delete_community_icon(
 pub async fn delete_community_banner(
   Json(data): Json<CommunityIdQuery>,
   context: Data<LemmyContext>,
-  _local_user_view: LocalUserView,
+  local_user_view: LocalUserView,
 ) -> LemmyResult<Json<SuccessResponse>> {
   let community = Community::read(&mut context.pool(), data.id).await?;
+  is_mod_or_admin(&mut context.pool(), &local_user_view, community.id).await?;
 
-  // Only allow deleting images which were uploaded for this community.
-  if let Some(banner) = &community.banner {
-    let alias = banner
-      .as_str()
-      .split('/')
-      .next_back()
-      .ok_or(LemmyErrorType::NotFound)?;
-    LocalImage::validate_by_alias_and_community(&mut context.pool(), alias, community.id).await?;
-  }
+  validate_community_image(&community.banner, community.id, &context).await?;
 
   delete_old_image(&community.banner, &context).await?;
 
