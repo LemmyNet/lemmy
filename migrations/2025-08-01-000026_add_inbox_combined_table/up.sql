@@ -69,3 +69,5 @@ CREATE INDEX idx_inbox_combined_published ON inbox_combined (published DESC, id 
 
 CREATE INDEX idx_inbox_combined_published_asc ON inbox_combined (reverse_timestamp_sort (published) DESC, id DESC);
 
+ANALYZE inbox_combined;
+
