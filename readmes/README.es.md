@@ -31,7 +31,7 @@
     <br />
     <a href="https://join-lemmy.org">Unirse a Lemmy</a>
     ·
-    <a href="https://join-lemmy.org/docs/es/index.html">Documentación</a>
+    <a href="https://join-lemmy.org/docs/index.html">Documentación</a>
     ·
     <a href="https://github.com/LemmyNet/lemmy/issues">Reportar Errores (bugs)</a>
     ·
@@ -39,7 +39,7 @@
     ·
     <a href="https://github.com/LemmyNet/lemmy/blob/main/RELEASES.md">Lanzamientos</a>
     ·
-    <a href="https://join-lemmy.org/docs/es/code_of_conduct.html">Código de Conducta</a>
+    <a href="https://join-lemmy.org/docs/code_of_conduct.html">Código de Conducta</a>
   </p>
 </p>
 
@@ -47,7 +47,7 @@
 
 | Escritorio                                                                                                      | Móvil                                                                                                       |
 | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| ![desktop](https://raw.githubusercontent.com/LemmyNet/joinlemmy-site/main/src/assets/images/main_screen_2.webp) | ![mobile](https://raw.githubusercontent.com/LemmyNet/joinlemmy-site/main/src/assets/images/mobile_pic.webp) |
+| ![desktop](https://i.postimg.cc/wvYVvKjP/main-screen-2.webp) | ![mobile](https://i.postimg.cc/hjRrjFty/mobile-pic.webp) |
 
 [Lemmy](https://github.com/LemmyNet/lemmy) es similar a sitios como [Menéame](https://www.meneame.net/), [Reddit](https://reddit.com), [Lobste.rs](https://lobste.rs), [Raddle](https://raddle.me), o [Hacker News](https://news.ycombinator.com/): te subscribes a los foros que te interesan, publicas enlaces y debates, luego votas y comentas en ellos. Entre bastidores, es muy diferente; cualquiera puede gestionar fácilmente un servidor, y todos estos servidores son federados (piensa en el correo electrónico), y conectados al mismo universo, llamado [Fediverso](https://es.wikipedia.org/wiki/Fediverso).
 
@@ -115,8 +115,8 @@ _Nota: Las APIs WebSocket y HTTP actualmente son inestables_
 
 ## Instalación
 
-- [Docker](https://join-lemmy.org/docs/es/administration/install_docker.html)
-- [Ansible](https://join-lemmy.org/docs/es/administration/install_ansible.html)
+- [Docker](https://join-lemmy.org/docs/administration/install_docker.html)
+- [Ansible](https://join-lemmy.org/docs/administration/install_ansible.html)
 
 ## Proyectos de Lemmy
 
@@ -150,9 +150,9 @@ Lemmy es un software libre y de código abierto, lo que significa que no hay pub
 
 ## Contribuir
 
-- [Instrucciones para contribuir](https://join-lemmy.org/docs/es/contributing/contributing.html)
-- [Desarrollo por Docker](https://join-lemmy.org/docs/es/contributing/docker_development.html)
-- [Desarrollo Local](https://join-lemmy.org/docs/es/contributing/local_development.html)
+- [Instrucciones para contribuir](https://join-lemmy.org/docs/contributors/01-overview.html)
+- [Desarrollo por Docker](https://join-lemmy.org/docs/contributors/03-docker-development.html)
+- [Desarrollo Local](https://join-lemmy.org/docs/contributors/02-local-development.html)
 
 ### Traducciones
 
