@@ -685,12 +685,14 @@ test("Enforce site ban federation for federated user", async () => {
   const searchBeta1 = await waitForPost(beta, postRes1.post_view.post);
   expect(searchBeta1?.post).toBeDefined();
 
-  // Now ban and remove their data from beta
+  // Now ban and remove their data from beta, for one day
+  const banExpiresAt = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
   const banAlphaOnBeta = await banPersonFromSite(
     beta,
     alphaUserOnBeta2.person.id,
     true,
     true,
+    banExpiresAt,
   ).then(expectSuccess);
   expect(banAlphaOnBeta.person_view.banned).toBe(true);
 
@@ -704,9 +706,16 @@ test("Enforce site ban federation for federated user", async () => {
   // post should also be removed on alpha
   const alphaRemovedPost = await waitUntilSuccess(
     () => getPost(alpha, postRes1.post_view.post.id),
-    s => s.post_view.post.removed,
+    s => s.post_view.post.removed && s.post_view.creator_banned,
   );
   expect(alphaRemovedPost.post_view.post.removed).toBe(true);
+
+  // On alpha, the creator is shown as banned by the community's instance (beta), even though
+  // alpha (their home and the local instance) didn't ban them
+  expect(alphaRemovedPost.post_view.creator_banned).toBe(true);
+  expect(
+    Date.parse(alphaRemovedPost.post_view.creator_ban_expires_at ?? ""),
+  ).toBe(banExpiresAt * 1000);
 
   // User should not be shown to be banned from alpha
   const alphaPerson2 = (await getMyUser(alphaUserHttp).then(expectSuccess))
