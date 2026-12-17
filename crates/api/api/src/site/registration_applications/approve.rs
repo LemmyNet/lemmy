@@ -16,7 +16,7 @@ use lemmy_db_views_registration_applications::{
 };
 use lemmy_diesel_utils::{connection::get_conn, traits::Crud, utils::diesel_string_update};
 use lemmy_email::account::{send_application_approved_email, send_application_denied_email};
-use lemmy_utils::error::{LemmyError, LemmyResult};
+use lemmy_utils::error::{LemmyError, LemmyErrorType, LemmyResult};
 
 pub async fn approve_registration_application(
   Json(data): Json<ApproveRegistrationApplication>,
@@ -29,6 +29,26 @@ pub async fn approve_registration_application(
   is_admin(&local_user_view)?;
 
   let pool = &mut context.pool();
+
+  // Read the application and the user it belongs to, in order to check the admin hierarchy
+  let registration_application = RegistrationApplication::read(pool, app_id).await?;
+  let target_local_user =
+    LocalUserView::read(pool, registration_application.local_user_id).await?.local_user;
+
+  // An admin can only approve or deny the application of an admin below them
+  LocalUser::is_higher_admin_check(
+    pool,
+    local_user_view.person.id,
+    vec![target_local_user.person_id],
+  )
+  .await?;
+
+  // An admin's application can't be denied directly, as that would also log them out.
+  // Their admin status has to be removed first.
+  if !data.approve && target_local_user.admin {
+    return Err(LemmyErrorType::NotHigherAdmin.into());
+  }
+
   let conn = &mut get_conn(pool).await?;
   let tx_data = data.clone();
   let approved_user_id = conn
