@@ -236,7 +236,7 @@ pub(crate) async fn verify_delete_activity(
         CommunityModeratorView::for_community(&mut context.pool(), community.id).await?;
 
       // Make sure deleter is the top mod
-      is_top_mod_person(&mod_, &community_mods)?;
+      is_top_mod_person(mod_, &community_mods)?;
     }
     DeletableObjects::Person(person) => {
       verify_is_public(&activity.to, &[])?;
