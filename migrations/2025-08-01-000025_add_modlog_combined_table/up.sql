@@ -218,3 +218,5 @@ ALTER TABLE modlog_combined
     ALTER CONSTRAINT modlog_combined_mod_remove_post_id_fkey NOT DEFERRABLE,
     ALTER CONSTRAINT modlog_combined_mod_transfer_community_id_fkey NOT DEFERRABLE;
 
+ANALYZE modlog_combined;
+

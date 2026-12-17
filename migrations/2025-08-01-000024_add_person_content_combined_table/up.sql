@@ -84,3 +84,5 @@ CREATE INDEX idx_person_saved_combined_person ON person_saved_combined (person_i
 
 CREATE INDEX idx_person_saved_combined_creator ON person_saved_combined (creator_id);
 
+ANALYZE person_content_combined;
+

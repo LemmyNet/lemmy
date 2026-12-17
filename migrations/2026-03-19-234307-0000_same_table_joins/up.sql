@@ -314,3 +314,10 @@ CREATE INDEX idx_notification_published_id_recipient ON notification (published_
 -- Adding a faster modlog index (needs the bulk_action parent for the most common query)
 CREATE INDEX idx_modlog_published_id_bulk_action_parent ON modlog (published_at DESC, id DESC, bulk_action_parent_id);
 
+ANALYZE comment,
+notification,
+report_combined,
+person_saved_combined,
+person_liked_combined,
+person_content_combined;
+

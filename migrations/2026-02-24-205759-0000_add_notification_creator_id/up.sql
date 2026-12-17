@@ -50,3 +50,5 @@ ALTER TABLE notification
 -- Create an index
 CREATE INDEX idx_notification_creator ON notification (creator_id);
 
+ANALYZE notification;
+

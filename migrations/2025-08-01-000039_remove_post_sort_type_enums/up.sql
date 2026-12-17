@@ -137,3 +137,5 @@ REINDEX TABLE local_user;
 
 REINDEX TABLE local_site;
 
+ANALYZE local_user;
+
