@@ -1046,6 +1046,7 @@ mod tests {
   }
 
   #[tokio::test]
+  #[ignore]
   async fn test_nodeinfo_mastodon() -> LemmyResult<()> {
     let context = LemmyContext::init_test_context().await;
     // We used to test mastodon.social, but they've started blocking nodeinfo requests.
