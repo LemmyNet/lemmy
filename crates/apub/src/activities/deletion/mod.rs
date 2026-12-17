@@ -27,7 +27,10 @@ use activitypub_federation::{
   protocol::verification::verify_domains_match,
   traits::{Actor, Object},
 };
-use lemmy_api_common::{context::LemmyContext, utils::purge_user_account};
+use lemmy_api_common::{
+  context::LemmyContext,
+  utils::{is_top_mod, purge_user_account},
+};
 use lemmy_db_schema::{
   source::{
     activity::ActivitySendTargets,
@@ -39,6 +42,7 @@ use lemmy_db_schema::{
   },
   traits::Crud,
 };
+use lemmy_db_views_actor::structs::CommunityModeratorView;
 use lemmy_utils::{error::LemmyResult, LemmyErrorType};
 use std::ops::Deref;
 use url::Url;
@@ -179,6 +183,12 @@ pub(in crate::activities) async fn verify_delete_activity(
       }
       // community deletion is always a mod (or admin) action
       verify_mod_action(&activity.actor, &community, context).await?;
+
+      let mod_ = &activity.actor.dereference(context).await?;
+      let community_mods =
+        CommunityModeratorView::for_community(&mut context.pool(), community.id).await?;
+      // Make sure deleter is the top mod
+      is_top_mod(&mod_, &community_mods)?;
     }
     DeletableObjects::Person(person) => {
       verify_is_public(&activity.to, &[])?;

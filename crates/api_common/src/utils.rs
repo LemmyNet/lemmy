@@ -126,12 +126,9 @@ pub fn is_admin(local_user_view: &LocalUserView) -> LemmyResult<()> {
   }
 }
 
-pub fn is_top_mod(
-  local_user_view: &LocalUserView,
-  community_mods: &[CommunityModeratorView],
-) -> LemmyResult<()> {
-  check_user_valid(&local_user_view.person)?;
-  if local_user_view.person.id
+pub fn is_top_mod(person: &Person, community_mods: &[CommunityModeratorView]) -> LemmyResult<()> {
+  check_user_valid(&person)?;
+  if person.id
     != community_mods
       .first()
       .map(|cm| cm.moderator.id)
