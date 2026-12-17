@@ -36,7 +36,7 @@ use lemmy_api::{
     add_admin::add_admin,
     ban_person::ban_from_site,
     block::user_block_person,
-    change_password::change_password,
+    change_auth::change_auth,
     change_password_after_reset::change_password_after_reset,
     export_data::export_user_data,
     generate_totp_secret::generate_totp_secret,
@@ -351,7 +351,7 @@ pub fn config(cfg: &mut ServiceConfig, rate_limit: &RateLimit) {
           .route("/logout", post().to(logout))
           .route("/password_reset", post().to(reset_password))
           .route("/password_change", post().to(change_password_after_reset))
-          .route("/change_password", put().to(change_password))
+          .route("/change_auth", put().to(change_auth))
           .route("/totp/generate", post().to(generate_totp_secret))
           .route("/totp/edit", post().to(edit_totp))
           .route("/verify_email", post().to(verify_email)),

@@ -1,7 +1,7 @@
 pub mod add_admin;
 pub mod ban_person;
 pub mod block;
-pub mod change_password;
+pub mod change_auth;
 pub mod change_password_after_reset;
 pub mod export_data;
 pub mod generate_totp_secret;

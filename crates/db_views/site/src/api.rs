@@ -396,11 +396,18 @@ pub struct CaptchaResponse {
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-rs", ts(optional_fields, export))]
-/// Changes your account password.
-pub struct ChangePassword {
-  pub new_password: SensitiveString,
-  pub new_password_verify: SensitiveString,
+/// Change auth fields for your user: password and/or email. Each `None` field is left unchanged.
+pub struct ChangeAuth {
+  /// Your current password. Empty for oauth-only users.
   pub old_password: SensitiveString,
+  /// The new password. Leave as None to keep your current password.
+  pub new_password: Option<SensitiveString>,
+  /// Password must match password_verify to be valid.
+  pub new_password_verify: Option<SensitiveString>,
+  /// A new email. Leave as None to keep your current email, or empty to remove it.
+  pub email: Option<SensitiveString>,
+  /// A two-factor token, required if 2FA is enabled.
+  pub totp_2fa_token: Option<String>,
   /// If this is true the login is valid forever, otherwise it expires after one week.
   pub stay_logged_in: Option<bool>,
 }
@@ -411,6 +418,8 @@ pub struct ChangePassword {
 /// Delete your account.
 pub struct DeleteAccount {
   pub password: SensitiveString,
+  /// A two-factor token, required if 2FA is enabled.
+  pub totp_2fa_token: Option<String>,
   pub delete_content: bool,
 }
 
@@ -543,8 +552,6 @@ pub struct SaveUserSettings {
   pub interface_language: Option<String>,
   /// Your display name, which can contain strange characters, and does not need to be unique.
   pub display_name: Option<String>,
-  /// Your email.
-  pub email: Option<SensitiveString>,
   /// Your bio / info, in markdown.
   pub bio: Option<String>,
   /// Your matrix user id. Ex: @my_user:matrix.org
