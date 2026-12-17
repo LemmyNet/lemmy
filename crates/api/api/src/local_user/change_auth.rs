@@ -18,7 +18,7 @@ use lemmy_db_views_site::{
   api::{ChangeAuth, LoginResponse},
 };
 use lemmy_diesel_utils::utils::diesel_string_update;
-use lemmy_email::account::send_verification_email;
+use lemmy_email::account::{send_email_changed_email, send_verification_email};
 use lemmy_utils::error::{LemmyErrorType, LemmyResult};
 use std::ops::Deref;
 use tokio::task::spawn_blocking;
@@ -31,9 +31,7 @@ pub async fn change_auth(
 ) -> LemmyResult<Json<LoginResponse>> {
   check_local_user_banned_or_deleted(&local_user_view)?;
 
-  let password_changed = data.new_password.is_some();
-  let email_changed = data.email.is_some();
-  if !password_changed && !email_changed {
+  if data.new_password.is_none() && data.email.is_none() {
     return Err(LemmyErrorType::CouldntUpdate.into());
   }
 
@@ -60,53 +58,50 @@ pub async fn change_auth(
   }
 
   let mut verify_email_sent = false;
-  if email_changed {
-    let email_deref = data.email.as_deref().map(str::to_lowercase);
-    let email = diesel_string_update(email_deref.as_deref());
+  if let Some(email) = data.email {
+    send_email_changed_email(&local_user_view, &email, context.settings())?;
+    let email_deref = email.to_lowercase();
+    let email = diesel_string_update(Some(email_deref.as_str()));
 
-    match email {
-      // Removing the email needs no verification, write it directly
-      Some(None) => {
-        // When the site requires email, make sure email is not overwritten to a None value
-        if local_site.email_verification_required {
-          return Err(LemmyErrorType::EmailRequired.into());
-        }
-        let local_user_form = LocalUserUpdateForm {
-          email: Some(None),
-          ..Default::default()
-        };
-        LocalUser::update(
+    // Removing the email needs no verification, write it directly
+    if let Some(None) = &email {
+      // When the site requires email, make sure email is not overwritten to a None value
+      if local_site.email_verification_required {
+        return Err(LemmyErrorType::EmailRequired.into());
+      }
+      let local_user_form = LocalUserUpdateForm {
+        email: Some(None),
+        ..Default::default()
+      };
+      LocalUser::update(
+        &mut context.pool(),
+        local_user_view.local_user.id,
+        &local_user_form,
+      )
+      .await?;
+    }
+    // If email was changed, check that it is not taken and send verification mail. The new
+    // email is written to local_user table via verify_email.rs
+    else if let Some(Some(email)) = &email {
+      let previous_email = local_user_view.local_user.email.clone().unwrap_or_default();
+      if previous_email.deref() != email {
+        LocalUser::check_is_email_taken(&mut context.pool(), email).await?;
+        send_verification_email(
+          &local_site,
+          &local_user_view,
+          email.clone().into(),
           &mut context.pool(),
-          local_user_view.local_user.id,
-          &local_user_form,
+          context.settings(),
         )
         .await?;
+        verify_email_sent = true;
       }
-      // If email was changed, check that it is not taken and send verification mail. The new
-      // email is written to local_user table via verify_email.rs
-      Some(Some(email)) => {
-        let previous_email = local_user_view.local_user.email.clone().unwrap_or_default();
-        if previous_email.deref() != email {
-          LocalUser::check_is_email_taken(&mut context.pool(), &email).await?;
-          send_verification_email(
-            &local_site,
-            &local_user_view,
-            email.into(),
-            &mut context.pool(),
-            context.settings(),
-          )
-          .await?;
-          verify_email_sent = true;
-        }
-      }
-      None => {}
     }
   }
 
   let mut jwt = None;
-  if password_changed {
-    let new_password = data.new_password.clone().unwrap_or_default();
-    password_length_check(&new_password)?;
+  if let Some(new_password) = &data.new_password {
+    password_length_check(new_password)?;
 
     // Make sure passwords match
     if Some(new_password.deref()) != data.new_password_verify.as_deref() {
@@ -116,7 +111,7 @@ pub async fn change_auth(
     let updated_local_user = LocalUser::update_password(
       &mut context.pool(),
       local_user_view.local_user.id,
-      &new_password,
+      new_password,
     )
     .await?;
 
