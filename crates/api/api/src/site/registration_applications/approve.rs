@@ -32,8 +32,9 @@ pub async fn approve_registration_application(
 
   // Read the application and the user it belongs to, in order to check the admin hierarchy
   let registration_application = RegistrationApplication::read(pool, app_id).await?;
-  let target_local_user =
-    LocalUserView::read(pool, registration_application.local_user_id).await?.local_user;
+  let target_local_user = LocalUserView::read(pool, registration_application.local_user_id)
+    .await?
+    .local_user;
 
   // An admin can only approve or deny the application of an admin below them
   LocalUser::is_higher_admin_check(
