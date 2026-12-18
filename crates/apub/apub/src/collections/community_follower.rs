@@ -5,6 +5,7 @@ use activitypub_federation::{
   protocol::verification::verify_domains_match,
   traits::Collection,
 };
+use either::Either;
 use lemmy_api_utils::{context::LemmyContext, utils::generate_followers_url};
 use lemmy_apub_objects::objects::community::ApubCommunity;
 use lemmy_db_schema::source::community::Community;
@@ -32,7 +33,7 @@ impl Collection for ApubCommunityFollower {
 
     Ok(GroupFollowers {
       id: generate_followers_url(&community.ap_id)?.into(),
-      r#type: CollectionType::Collection,
+      r#type: Either::Left(CollectionType::Collection),
       total_items: community_followers,
       items: vec![],
     })
