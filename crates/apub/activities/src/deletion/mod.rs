@@ -222,21 +222,21 @@ pub(crate) async fn verify_delete_activity(
   match object {
     DeletableObjects::Community(community) => {
       verify_visibility(&activity.to, &[], &community)?;
+
+      // community deletion is always a mod (or admin) action
+      verify_mod_action(&activity.actor, activity.object.id(), &community, context).await?;
+
       if community.local {
         // can only do this check for local community, in remote case it would try to fetch the
         // deleted community (which fails)
         verify_person_in_community(&activity.actor, &community, context).await?;
+
+        // Make sure deleter is the top mod
+        let mod_ = &activity.actor.dereference(context).await?;
+        let community_mods =
+          CommunityModeratorView::for_community(&mut context.pool(), community.id).await?;
+        is_top_mod_person(mod_, &community_mods)?;
       }
-      // community deletion is always a mod (or admin) action
-      verify_mod_action(&activity.actor, activity.object.id(), &community, context).await?;
-
-      let mod_ = &activity.actor.dereference(context).await?;
-
-      let community_mods =
-        CommunityModeratorView::for_community(&mut context.pool(), community.id).await?;
-
-      // Make sure deleter is the top mod
-      is_top_mod_person(mod_, &community_mods)?;
     }
     DeletableObjects::Person(person) => {
       verify_is_public(&activity.to, &[])?;
