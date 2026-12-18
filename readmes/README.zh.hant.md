@@ -50,7 +50,7 @@
 
 | 桌面設備                                                                                                        | 行動裝置                                                                                                    |
 | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| ![desktop](https://raw.githubusercontent.com/LemmyNet/joinlemmy-site/main/src/assets/images/main_screen_2.webp) | ![mobile](https://raw.githubusercontent.com/LemmyNet/joinlemmy-site/main/src/assets/images/mobile_pic.webp) |
+| ![desktop](https://i.postimg.cc/wvYVvKjP/main-screen-2.webp) | ![mobile](https://i.postimg.cc/hjRrjFty/mobile-pic.webp) |
 
 [Lemmy](https://github.com/LemmyNet/lemmy) 與 [Reddit](https://reddit.com)、[Lobste.rs](https://lobste.rs) 或 [Hacker News](https://news.ycombinator.com/) 等網站類似：你可以訂閱你感興趣的論壇，釋出連結和討論，然後進行投票或評論。但在幕後，Lemmy 和他們不同——任何人都可以很容易地架設一個伺服器，所有伺服器都是聯邦式的（想想電子郵件），並與 [聯邦宇宙](https://zh.wikipedia.org/wiki/%E8%81%94%E9%82%A6%E5%AE%87%E5%AE%99) 互聯。
 
@@ -150,9 +150,9 @@ Lemmy 是免費的開放原始碼軟體，無廣告，無營利，無風險投�
 
 ## 貢獻
 
-- [貢獻指南](https://join-lemmy.org/docs/en/contributing/contributing.html)
-- [Docker 開發](https://join-lemmy.org/docs/en/contributing/docker_development.html)
-- [本地開發](https://join-lemmy.org/docs/en/contributing/local_development.html)
+- [貢獻指南](https://join-lemmy.org/docs/en/contributors/01-overview.html)
+- [Docker 開發](https://join-lemmy.org/docs/en/contributors/03-docker-development.html)
+- [本地開發](https://join-lemmy.org/docs/en/contributors/02-local-development.html)
 
 ### 翻譯
 

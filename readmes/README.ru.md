@@ -47,7 +47,7 @@
 
 | Десктоп                                                                                                         | Мобильный                                                                                                   |
 | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| ![desktop](https://raw.githubusercontent.com/LemmyNet/joinlemmy-site/main/src/assets/images/main_screen_2.webp) | ![mobile](https://raw.githubusercontent.com/LemmyNet/joinlemmy-site/main/src/assets/images/mobile_pic.webp) |
+| ![desktop](https://i.postimg.cc/wvYVvKjP/main-screen-2.webp) | ![mobile](https://i.postimg.cc/hjRrjFty/mobile-pic.webp) |
 
 [Lemmy](https://github.com/LemmyNet/lemmy) это аналог таких сайтов как [Reddit](https://reddit.com), [Lobste.rs](https://lobste.rs), или [Hacker News](https://news.ycombinator.com/): вы подписываетесь на форумы, которые вас интересуют , размещаете ссылки и дискутируете, затем голосуете и комментируете их. Однако за кулисами всё совсем по-другому; любой может легко запустить сервер, и все эти серверы объединены (например электронная почта) и подключены к одной вселенной, именуемой [Федиверс](https://ru.wikipedia.org/wiki/Fediverse).
 
@@ -148,9 +148,9 @@ Lemmy - бесплатное программное обеспечение с о
 
 ## Вклад
 
-- [Инструкции по внесению вклада](https://join-lemmy.org/docs/en/contributing/contributing.html)
-- [Docker разработка](https://join-lemmy.org/docs/en/contributing/docker_development.html)
-- [Локальное развитие](https://join-lemmy.org/docs/en/contributing/local_development.html)
+- [Инструкции по внесению вклада](https://join-lemmy.org/docs/en/contributors/01-overview.html)
+- [Docker разработка](https://join-lemmy.org/docs/en/contributors/03-docker-development.html)
+- [Локальное развитие](https://join-lemmy.org/docs/en/contributors/02-local-development.html)
 
 ### Переводы
 
