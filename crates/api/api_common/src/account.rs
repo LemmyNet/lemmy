@@ -8,7 +8,8 @@ pub mod auth {
   pub use lemmy_db_views_registration_applications::api::{CaptchaAnswer, Register};
   pub use lemmy_db_views_site::api::{
     CaptchaResponse,
-    ChangeAuth,
+    ChangeEmail,
+    ChangePassword,
     ChangePasswordAfterReset,
     EditTotp,
     EditTotpResponse,

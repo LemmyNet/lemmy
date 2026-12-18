@@ -396,20 +396,30 @@ pub struct CaptchaResponse {
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-rs", ts(optional_fields, export))]
-/// Change auth fields for your user: password and/or email. Each `None` field is left unchanged.
-pub struct ChangeAuth {
+/// Changes your account password.
+pub struct ChangePassword {
   /// Your current password. Empty for oauth-only users.
   pub old_password: SensitiveString,
-  /// The new password. Leave as None to keep your current password.
-  pub new_password: Option<SensitiveString>,
+  pub new_password: SensitiveString,
   /// Password must match password_verify to be valid.
-  pub new_password_verify: Option<SensitiveString>,
-  /// A new email. Leave as None to keep your current email, or empty to remove it.
-  pub email: Option<SensitiveString>,
+  pub new_password_verify: SensitiveString,
   /// A two-factor token, required if 2FA is enabled.
   pub totp_2fa_token: Option<String>,
   /// If this is true the login is valid forever, otherwise it expires after one week.
   pub stay_logged_in: Option<bool>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-rs", ts(optional_fields, export))]
+/// Change your account email. Send an empty string to remove it.
+pub struct ChangeEmail {
+  /// Your current password. Empty for oauth-only users.
+  pub old_password: SensitiveString,
+  /// A new email, or an empty string to remove your email.
+  pub email: SensitiveString,
+  /// A two-factor token, required if 2FA is enabled.
+  pub totp_2fa_token: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq, Hash)]
