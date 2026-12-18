@@ -1,4 +1,4 @@
-use super::utils::delete_old_image;
+use super::utils::{delete_old_image, validate_community_image};
 use actix_web::web::*;
 use lemmy_api_utils::{
   context::LemmyContext,
@@ -61,6 +61,8 @@ pub async fn delete_community_icon(
   let community = Community::read(&mut context.pool(), data.id).await?;
   is_mod_or_admin(&mut context.pool(), &local_user_view, community.id).await?;
 
+  validate_community_image(&community.icon, community.id, &context).await?;
+
   delete_old_image(&community.icon, &context).await?;
 
   let form = CommunityUpdateForm {
@@ -79,6 +81,8 @@ pub async fn delete_community_banner(
 ) -> LemmyResult<Json<SuccessResponse>> {
   let community = Community::read(&mut context.pool(), data.id).await?;
   is_mod_or_admin(&mut context.pool(), &local_user_view, community.id).await?;
+
+  validate_community_image(&community.banner, community.id, &context).await?;
 
   delete_old_image(&community.banner, &context).await?;
 

@@ -130,3 +130,17 @@ ALTER TABLE mod_remove_comment
 ALTER TABLE mod_remove_post
     ALTER COLUMN reason SET NOT NULL;
 
+ANALYZE admin_allow_instance,
+admin_ban,
+admin_block_instance,
+admin_purge_comment,
+admin_purge_community,
+admin_purge_person,
+admin_purge_post,
+admin_remove_community,
+mod_ban_from_community,
+mod_lock_comment,
+mod_lock_post,
+mod_remove_comment,
+mod_remove_post;
+

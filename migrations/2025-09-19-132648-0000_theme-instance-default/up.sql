@@ -12,3 +12,5 @@ SET
 WHERE
     theme = 'browser-compact';
 
+ANALYZE local_user;
+

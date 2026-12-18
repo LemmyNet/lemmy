@@ -1,5 +1,8 @@
 use chrono::{DateTime, Utc};
-use lemmy_db_schema_file::{PersonId, newtypes::PostId};
+use lemmy_db_schema_file::{
+  PersonId,
+  newtypes::{CommunityId, PostId},
+};
 use lemmy_diesel_utils::dburl::DbUrl;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
@@ -29,6 +32,7 @@ pub struct LocalImage {
   pub person_id: Option<PersonId>,
   /// This means the image is an auto-generated thumbnail, for a post.
   pub thumbnail_for_post_id: Option<PostId>,
+  pub community_id: Option<CommunityId>,
 }
 
 #[derive(Debug, Clone)]
@@ -38,6 +42,7 @@ pub struct LocalImageForm {
   pub pictrs_alias: String,
   pub person_id: PersonId,
   pub thumbnail_for_post_id: Option<Option<PostId>>,
+  pub community_id: Option<CommunityId>,
 }
 
 /// Stores all images which are hosted on remote domains. When attempting to proxy an image, it
