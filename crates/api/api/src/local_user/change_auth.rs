@@ -18,7 +18,7 @@ use lemmy_db_views_site::{
   api::{ChangeAuth, LoginResponse},
 };
 use lemmy_diesel_utils::utils::diesel_string_update;
-use lemmy_email::account::{send_email_changed_email, send_verification_email};
+use lemmy_email::account::{notify_old_email_of_change, send_verification_email};
 use lemmy_utils::error::{LemmyErrorType, LemmyResult};
 use std::ops::Deref;
 use tokio::task::spawn_blocking;
@@ -59,7 +59,7 @@ pub async fn change_auth(
 
   let mut verify_email_sent = false;
   if let Some(email) = data.email {
-    send_email_changed_email(&local_user_view, &email, context.settings())?;
+    notify_old_email_of_change(&local_user_view, &email, context.settings())?;
     let email_deref = email.to_lowercase();
     let email = diesel_string_update(Some(email_deref.as_str()));
 
@@ -71,6 +71,7 @@ pub async fn change_auth(
       }
       let local_user_form = LocalUserUpdateForm {
         email: Some(None),
+        email_verified: Some(false),
         ..Default::default()
       };
       LocalUser::update(
