@@ -34,29 +34,18 @@ pub async fn approve_registration_application(
   // Only let admins do this
   is_admin(&local_user_view)?;
 
-  // Read the application and the user it belongs to, in order to check the admin hierarchy
-  let registration_application = RegistrationApplication::read(&mut context.pool(), app_id)
+  // Read the application view, which includes the user it belongs to
+  let registration_application = RegistrationApplicationView::read(&mut context.pool(), app_id)
     .await?
     .ok_or(LemmyErrorType::CouldntFindRegistrationApplication)?;
-  let target_local_user =
-    LocalUserView::read(&mut context.pool(), registration_application.local_user_id)
-      .await?
-      .ok_or(LemmyErrorType::CouldntFindLocalUser)?
-      .local_user;
 
   // An admin can only approve or deny the application of an admin below them
   LocalUser::is_higher_admin_check(
     &mut context.pool(),
     local_user_view.person.id,
-    vec![target_local_user.person_id],
+    vec![registration_application.creator.id],
   )
   .await?;
-
-  // An admin's application can't be denied directly, as that would also log them out.
-  // Their admin status has to be removed first.
-  if !data.approve && target_local_user.admin {
-    return Err(LemmyErrorType::NotHigherAdmin.into());
-  }
 
   let pool = &mut context.pool();
   let conn = &mut get_conn(pool).await?;
