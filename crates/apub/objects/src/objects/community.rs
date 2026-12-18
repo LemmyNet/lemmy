@@ -180,8 +180,6 @@ impl Object for ApubCommunity {
         .map(Into::into),
     )?;
     verify_domains_match_opt(group.id.inner(), &group.featured)?;
-    verify_domains_match_opt(group.id.inner(), &group.icon.clone().map(|i| i.url))?;
-    verify_domains_match_opt(group.id.inner(), &group.image.clone().map(|i| i.url))?;
 
     // Doesnt call verify_is_remote_object() because the community might be edited by a
     // remote mod. This is safe as we validate `expected_domain`.
