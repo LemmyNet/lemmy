@@ -190,10 +190,6 @@ impl Object for ApubCommunity {
       process_markdown_opt(&sidebar, &slur_regex, &url_blocklist, &local_site, context).await?;
     let sidebar = markdown_rewrite_remote_links_opt(sidebar, context).await;
 
-    let icon =
-      proxy_image_link_opt_apub(group.icon.clone().map(|i| i.url), &local_site, context).await?;
-    let banner =
-      proxy_image_link_opt_apub(group.image.clone().map(|i| i.url), &local_site, context).await?;
     let visibility = Some(community_visibility(&group));
 
     let summary = group
@@ -215,6 +211,35 @@ impl Object for ApubCommunity {
       .err()
       .map(|_| true);
 
+    let local = group.id.is_local(context);
+
+    // Don't let a remote instance overwrite any of these fields.
+    let (followers_url, inbox_url, moderators_url, featured_url, icon, banner) = if local {
+      (None, None, None, None, None, None)
+    } else {
+      (
+        Some(group.followers.clone().map(Into::into)),
+        Some(
+          group
+            .endpoints
+            .clone()
+            .map(|e| e.shared_inbox)
+            .unwrap_or(group.inbox.clone())
+            .into(),
+        ),
+        Some(group.attributed_to.clone().and_then(AttributedTo::url)),
+        Some(group.featured.clone().map(Into::into)),
+        Some(
+          proxy_image_link_opt_apub(group.icon.clone().map(|i| i.url), &local_site, context)
+            .await?,
+        ),
+        Some(
+          proxy_image_link_opt_apub(group.image.clone().map(|i| i.url), &local_site, context)
+            .await?,
+        ),
+      )
+    };
+
     let form = CommunityUpsertForm {
       published_at: group.published,
       updated_at: Some(group.updated),
@@ -222,31 +247,15 @@ impl Object for ApubCommunity {
       nsfw: Some(group.sensitive.unwrap_or(false)),
       ap_id: Some(group.id.clone().into()),
       // May be a local community which is updated by remote mod.
-      local: Some(group.id.is_local(context)),
+      local: Some(local),
+      local_removed: None,
       last_refreshed_at: Some(Utc::now()),
-      icon: Some(icon),
-      banner: Some(banner),
+      icon,
+      banner,
       sidebar: Some(sidebar),
       removed,
       summary: Some(summary),
-      followers_url: group.followers.clone().clone().map(Into::into),
-      inbox_url: Some(
-        group
-          .endpoints
-          .clone()
-          .map(|e| e.shared_inbox)
-          .unwrap_or(group.inbox.clone())
-          .into(),
-      ),
-      moderators_url: Some(
-        group
-          .attributed_to
-          .clone()
-          .clone()
-          .and_then(AttributedTo::url),
-      ),
       posting_restricted_to_mods: group.posting_restricted_to_mods,
-      featured_url: Some(group.featured.clone().clone().map(Into::into)),
       title: Some(title),
       visibility,
       post_upvotes: Some(group.post_upvotes.unwrap_or_default()),
@@ -255,9 +264,14 @@ impl Object for ApubCommunity {
       comment_downvotes: Some(group.comment_downvotes.unwrap_or_default()),
       instance_id,
       name,
-      public_key: Some(group.public_key.public_key_pem.clone()),
-      ..Default::default()
+      followers_url,
+      inbox_url,
+      moderators_url,
+      featured_url,
+      public_key: group.public_key.public_key_pem.clone(),
+      private_key: None,
     };
+
     let languages =
       LanguageTag::to_language_id_multiple(group.language.clone(), &mut context.pool()).await?;
 
