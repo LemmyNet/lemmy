@@ -9,3 +9,5 @@ WHERE
     c1.local
     AND c1.id = c2.id;
 
+ANALYZE community;
+

@@ -53,3 +53,5 @@ ON CONFLICT (person_id,
 -- Re-enable the triggers
 ALTER TABLE person_actions ENABLE TRIGGER ALL;
 
+ANALYZE person_actions;
+

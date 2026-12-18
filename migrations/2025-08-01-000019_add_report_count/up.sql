@@ -151,3 +151,8 @@ WHERE
 -- reindex
 REINDEX TABLE comment_aggregates;
 
+ANALYZE post_aggregates,
+comment_aggregates,
+community_aggregates,
+person_aggregates;
+

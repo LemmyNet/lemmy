@@ -16,6 +16,7 @@ use diesel::{
 use diesel_async::{AsyncConnection, RunQueryDsl};
 use lemmy_db_schema_file::{
   PersonId,
+  newtypes::CommunityId,
   schema::{image_details, local_image, remote_image},
 };
 use lemmy_diesel_utils::{
@@ -59,6 +60,26 @@ impl LocalImage {
         local_image::pictrs_alias
           .eq(alias)
           .and(local_image::person_id.eq(person_id)),
+      ),
+    ))
+    .get_result::<bool>(conn)
+    .await?
+    .then_some(())
+    .ok_or(LemmyErrorType::NotFound.into())
+  }
+
+  pub async fn validate_by_alias_and_community(
+    pool: &mut DbPool<'_>,
+    alias: &str,
+    community_id: CommunityId,
+  ) -> LemmyResult<()> {
+    let conn = &mut get_conn(pool).await?;
+
+    select(exists(
+      local_image::table.filter(
+        local_image::pictrs_alias
+          .eq(alias)
+          .and(local_image::community_id.eq(community_id)),
       ),
     ))
     .get_result::<bool>(conn)

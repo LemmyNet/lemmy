@@ -13,3 +13,5 @@ FROM
 WHERE
     pa.person_id = p.id;
 
+ANALYZE person_aggregates;
+

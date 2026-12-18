@@ -20,3 +20,5 @@ WHERE
 ALTER TABLE person
     ADD CONSTRAINT person_name_instance_unique UNIQUE (name, instance_id);
 
+ANALYZE person;
+

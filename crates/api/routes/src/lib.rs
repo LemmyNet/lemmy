@@ -98,6 +98,7 @@ use lemmy_api::{
       community::purge_community,
       person::purge_person,
       post::purge_post,
+      tag::purge_tag,
     },
     registration_applications::{
       approve::approve_registration_application,
@@ -440,7 +441,8 @@ pub fn config(cfg: &mut ServiceConfig, rate_limit: &RateLimit) {
               .route("/person", post().to(purge_person))
               .route("/community", post().to(purge_community))
               .route("/post", post().to(purge_post))
-              .route("/comment", post().to(purge_comment)),
+              .route("/comment", post().to(purge_comment))
+              .route("/tag", post().to(purge_tag)),
           )
           .service(
             scope("/tagline")

@@ -45,3 +45,5 @@ ALTER TABLE report_combined
     ALTER CONSTRAINT report_combined_comment_report_id_fkey NOT DEFERRABLE,
     ALTER CONSTRAINT report_combined_private_message_report_id_fkey NOT DEFERRABLE;
 
+ANALYZE report_combined;
+

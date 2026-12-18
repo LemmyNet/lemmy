@@ -122,3 +122,5 @@ ALTER TABLE modlog
         AND num_nonnulls (target_post_id, target_community_id, target_instance_id) = 3
         AND num_nonnulls (target_person_id, target_comment_id) = 0));
 
+ANALYZE modlog;
+

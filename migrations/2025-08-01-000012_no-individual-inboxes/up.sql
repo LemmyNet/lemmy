@@ -27,3 +27,6 @@ ALTER TABLE community
 
 ALTER TABLE community RENAME COLUMN shared_inbox_url TO inbox_url;
 
+ANALYZE person,
+community;
+

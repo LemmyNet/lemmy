@@ -47,3 +47,5 @@ DROP INDEX idx_report_combined_published_asc;
 
 CREATE INDEX idx_report_combined_published_asc ON report_combined (resolved, published_at, id);
 
+ANALYZE report_combined;
+
