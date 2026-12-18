@@ -156,9 +156,11 @@ pub(super) async fn do_get_image(
   Ok(built_response)
 }
 
-/// Auth required if instance is private with federation disabled
+/// Auth required if instance is private. This also applies with federation enabled,
+/// as locally hosted images of a private instance should not be downloadable
+/// by unauthenticated callers.
 fn is_auth_required(local_user_view: Option<&LocalUserView>, local_site: &LocalSite) -> bool {
-  local_user_view.is_none() && local_site.private_instance && !local_site.federation_enabled
+  local_user_view.is_none() && local_site.private_instance
 }
 
 #[derive(EnumString, Display, PartialEq, Debug, Default)]

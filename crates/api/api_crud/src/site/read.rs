@@ -33,6 +33,12 @@ pub async fn get_site(
     site_response.admin_oauth_providers = vec![];
   }
 
+  // filter admins and blocked urls for public access on private instances
+  if local_user_view.is_none() && site_response.site_view.local_site.private_instance {
+    site_response.admins = vec![];
+    site_response.blocked_urls = vec![];
+  }
+
   Ok(Json(site_response))
 }
 
