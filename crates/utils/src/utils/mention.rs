@@ -4,7 +4,9 @@ use std::sync::LazyLock;
 
 #[expect(clippy::expect_used)]
 pub(crate) static MENTIONS_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-  Regex::new(r"@(?P<name>[\w.]+)@(?P<domain>[a-zA-Z0-9._:-]+)").expect("compile regex")
+  // The domain must end with a letter or digit, so that punctuation after a mention (e.g. a
+  // full stop at the end of a sentence) is not treated as part of the domain.
+  Regex::new(r"@(?P<name>[\w.]+)@(?P<domain>[a-zA-Z0-9._:-]*[a-zA-Z0-9])").expect("compile regex")
 });
 // TODO nothing is done with community / group webfingers yet, so just ignore those for now
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -49,5 +51,16 @@ mod test {
     assert_eq!(mentions[0].name, "tedu".to_string());
     assert_eq!(mentions[0].domain, "honk.teduangst.com".to_string());
     assert_eq!(mentions[1].domain, "lemmy-alpha:8540".to_string());
+  }
+
+  #[test]
+  fn test_mentions_trailing_punctuation() {
+    let text = "Thanks @alice@lemmy.ml. Also @bob@example.com: and @carl@lemmy-alpha:8540-";
+    let mentions = scrape_text_for_mentions(text);
+
+    assert_eq!(mentions.len(), 3);
+    assert_eq!(mentions[0].domain, "lemmy.ml".to_string());
+    assert_eq!(mentions[1].domain, "example.com".to_string());
+    assert_eq!(mentions[2].domain, "lemmy-alpha:8540".to_string());
   }
 }
