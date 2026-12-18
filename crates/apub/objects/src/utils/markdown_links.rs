@@ -106,11 +106,25 @@ mod tests {
     let post = Post::create(&mut context.pool(), &post_form).await?;
     let markdown_local_post_url = format!("[link](https://lemmy-alpha/post/{})", post.id);
 
+    // a remote post whose url is much longer than its local url
+    let post_form = PostInsertForm {
+      ap_id: Some(Url::parse("https://example.com/a/much/longer/path/to/post/123")?.into()),
+      ..PostInsertForm::new("My long post".to_string(), user.person.id, community.id)
+    };
+    let long_post = Post::create(&mut context.pool(), &post_form).await?;
+    let long_post_local_url = format!("https://lemmy-alpha/post/{}", long_post.id);
+    let long_post_rewritten = format!("[link]({long_post_local_url})\n{long_post_local_url}\n");
+
     let tests: Vec<_> = vec![
       (
         "rewrite remote post link",
         format!("[link]({})", post.ap_id),
         markdown_local_post_url.as_ref(),
+      ),
+      (
+        "rewrite markdown link followed by plain link",
+        format!("[link]({})\n{}\n", long_post.ap_id, long_post.ap_id),
+        long_post_rewritten.as_ref(),
       ),
       (
         "rewrite community link",
