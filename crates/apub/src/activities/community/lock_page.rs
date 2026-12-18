@@ -1,7 +1,7 @@
 use crate::{
   activities::{
     check_community_deleted_or_removed,
-    community::send_activity_in_community,
+    community::{announce::can_accept_activity_in_community, send_activity_in_community},
     generate_activity_id,
     verify_is_public,
     verify_mod_action,
@@ -54,6 +54,7 @@ impl ActivityHandler for LockPage {
   async fn verify(&self, context: &Data<Self::DataType>) -> Result<(), Self::Error> {
     verify_is_public(&self.to, &self.cc)?;
     let community = self.community(context).await?;
+    can_accept_activity_in_community(Some(&community), context).await?;
     verify_person_in_community(&self.actor, &community, context).await?;
     check_community_deleted_or_removed(&community)?;
     verify_mod_action(&self.actor, &community, context).await?;
@@ -97,6 +98,7 @@ impl ActivityHandler for UndoLockPage {
   async fn verify(&self, context: &Data<Self::DataType>) -> Result<(), Self::Error> {
     verify_is_public(&self.to, &self.cc)?;
     let community = self.community(context).await?;
+    can_accept_activity_in_community(Some(&community), context).await?;
     verify_person_in_community(&self.actor, &community, context).await?;
     check_community_deleted_or_removed(&community)?;
     verify_mod_action(&self.actor, &community, context).await?;

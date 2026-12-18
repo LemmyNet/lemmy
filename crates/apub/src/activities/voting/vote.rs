@@ -1,5 +1,6 @@
 use crate::{
   activities::{
+    community::announce::can_accept_activity_in_community,
     generate_activity_id,
     verify_person_in_community,
     voting::{undo_vote_comment, undo_vote_post, vote_comment, vote_post},
@@ -56,6 +57,7 @@ impl ActivityHandler for Vote {
   #[tracing::instrument(skip_all)]
   async fn verify(&self, context: &Data<LemmyContext>) -> LemmyResult<()> {
     let community = self.community(context).await?;
+    can_accept_activity_in_community(Some(&community), context).await?;
     verify_person_in_community(&self.actor, &community, context).await?;
     Ok(())
   }
