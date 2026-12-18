@@ -1251,15 +1251,17 @@ test("Warn about a post", async () => {
   expect(betaWarning.post_view.post.ap_id).toBe(alphaPost.post_view.post.ap_id);
 
   // Warning was federated to user instance
-  const notifsRes = await waitUntilSuccess(
-    () => listNotifications(alpha, "mod_action"),
-    r => r.items.length > 0,
-  );
-  const warningNotification = notifsRes.items.find(
-    r =>
-      r.data.type_ == "mod_action" &&
-      r.data.modlog.kind == "mod_warn_post" &&
-      r.data.target_post?.ap_id === alphaPost.post_view.post.ap_id,
+  const warningNotification = await waitUntil(
+    async () =>
+      (
+        await listNotifications(alpha, "mod_action").then(expectSuccess)
+      ).items.find(
+        r =>
+          r.data.type_ == "mod_action" &&
+          r.data.modlog.kind == "mod_warn_post" &&
+          r.data.target_post?.ap_id === alphaPost.post_view.post.ap_id,
+      ),
+    w => !!w,
   );
   if (!warningNotification) throw Error("Modlog entry for warning not found");
 
