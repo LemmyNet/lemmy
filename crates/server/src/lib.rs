@@ -25,11 +25,11 @@ use lemmy_apub_activities::handle_outgoing_activities;
 use lemmy_apub_objects::objects::{community::FETCH_COMMUNITY_COLLECTIONS, instance::ApubSite};
 use lemmy_apub_send::{Opts, SendManager};
 use lemmy_db_schema::source::secret::Secret;
-use lemmy_db_views_site::SiteView;
 use lemmy_diesel_utils::connection::build_db_pool;
 use lemmy_routes::{
   feeds,
   middleware::{
+    federation::FederationEnabledMiddleware,
     idempotency::{IdempotencyMiddleware, IdempotencySet},
     session::SessionMiddleware,
   },
@@ -257,7 +257,6 @@ pub async fn start_lemmy_server(args: CmdArgs) -> LemmyResult<()> {
     Some(create_http_server(
       federation_config.clone(),
       SETTINGS.clone(),
-      site_view,
     )?)
   } else {
     None
@@ -332,7 +331,6 @@ fn create_startup_server() -> LemmyResult<ServerHandle> {
 fn create_http_server(
   federation_config: FederationConfig<LemmyContext>,
   settings: Settings,
-  site_view: SiteView,
 ) -> LemmyResult<ServerHandle> {
   // These must come before HttpServer creation so they can collect data across threads.
   let prom_api_metrics = new_prometheus_metrics()?;
@@ -370,10 +368,15 @@ fn create_http_server(
       .configure(|cfg| lemmy_api_routes::config(cfg, &rate_limit))
       .configure(|cfg| lemmy_api_routes_v3::config(cfg, &rate_limit))
       .configure(|cfg| {
-        if site_view.local_site.federation_enabled {
-          lemmy_apub::http::routes::config(cfg);
-          webfinger::config(cfg);
-        }
+        // Always mount the federation routes, and reject requests with a middleware
+        // while federation is disabled. The setting can be changed at runtime, and
+        // this way disabling it takes effect without a server restart.
+        cfg.service(
+          scope("")
+            .wrap(FederationEnabledMiddleware::new(context.clone()))
+            .configure(lemmy_apub::http::routes::config)
+            .configure(webfinger::config),
+        );
       })
       .configure(|cfg| feeds::config(cfg, &rate_limit))
       .configure(nodeinfo::config)
