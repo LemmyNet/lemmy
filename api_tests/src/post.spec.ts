@@ -725,6 +725,142 @@ test("Enforce site ban federation for federated user", async () => {
   await unfollowRemotes(alpha);
 });
 
+test("Home instance unban only restores content removed by its ban", async () => {
+  if (!betaCommunity) {
+    throw new Error("Missing beta community");
+  }
+
+  // Create a user and a community on alpha, beta follows the community
+  const alphaUserHttp = await registerUser(alpha, alphaUrl);
+  const alphaUserPerson = (await getMyUser(alphaUserHttp).then(expectSuccess))
+    .local_user_view.person;
+  await followBeta(alphaUserHttp);
+  const alphaCommunity = (await createCommunity(alpha).then(expectSuccess))
+    .community_view.community;
+  const alphaCommunityOnBeta = await resolveCommunity(
+    beta,
+    alphaCommunity.ap_id,
+  );
+  if (!alphaCommunityOnBeta) {
+    throw new Error("Missing alpha community on beta");
+  }
+  await followCommunity(beta, true, alphaCommunityOnBeta.community.id);
+
+  // User makes a post in the beta community, and two in the alpha community
+  const betaCommPost = (
+    await createPost(alphaUserHttp, betaCommunity.community.id).then(
+      expectSuccess,
+    )
+  ).post_view.post;
+  const alphaCommPost = (
+    await createPost(alphaUserHttp, alphaCommunity.id).then(expectSuccess)
+  ).post_view.post;
+  const spamPost = (
+    await createPost(alphaUserHttp, alphaCommunity.id).then(expectSuccess)
+  ).post_view.post;
+  const betaCommPostOnBeta = await waitForPost(beta, betaCommPost);
+  const alphaCommPostOnBeta = await resolvePost(beta, alphaCommPost);
+  const spamPostOnBeta = await resolvePost(beta, spamPost);
+  if (!betaCommPostOnBeta || !alphaCommPostOnBeta || !spamPostOnBeta) {
+    throw new Error("Missing posts on beta");
+  }
+
+  // Alpha admin removes the spam post, without banning the user
+  await removePost(alpha, true, spamPost).then(expectSuccess);
+  await waitUntilSuccess(
+    () => getPost(beta, spamPostOnBeta.post.id),
+    s => s.post_view.post.removed,
+  );
+
+  // Beta bans the user and removes their content
+  const alphaUserOnBeta = await resolvePerson(beta, alphaUserPerson.ap_id);
+  if (!alphaUserOnBeta) {
+    throw new Error("Missing alpha user on beta");
+  }
+  await banPersonFromSite(beta, alphaUserOnBeta.person.id, true, true).then(
+    expectSuccess,
+  );
+
+  // Make sure the post in the beta community is removed on both instances
+  await waitUntilSuccess(
+    () => getPost(beta, betaCommPostOnBeta.post.id),
+    s => s.post_view.post.removed,
+  );
+  await waitUntilSuccess(
+    () => getPost(alpha, betaCommPost.id),
+    s => s.post_view.post.removed,
+  );
+  // The beta ban doesn't affect the alpha community on alpha
+  const alphaCommPostOnAlpha = await getPost(alpha, alphaCommPost.id).then(
+    expectSuccess,
+  );
+  expect(alphaCommPostOnAlpha.post_view.post.removed).toBe(false);
+
+  // Alpha bans its own user and removes their content
+  await banPersonFromSite(alpha, alphaUserPerson.id, true, true).then(
+    expectSuccess,
+  );
+  await waitUntilSuccess(
+    () => getPost(alpha, alphaCommPost.id),
+    s => s.post_view.post.removed,
+  );
+
+  // Alpha unbans the user and restores their content
+  await banPersonFromSite(alpha, alphaUserPerson.id, false, true).then(
+    expectSuccess,
+  );
+
+  // Make sure the post removed by the alpha ban is restored on alpha
+  await waitUntilSuccess(
+    () => getPost(alpha, alphaCommPost.id),
+    s => !s.post_view.post.removed,
+  );
+  // The user is still banned from beta, so the post in the beta community stays removed
+  const betaCommPostOnAlphaRes = await getPost(alpha, betaCommPost.id).then(
+    expectSuccess,
+  );
+  expect(betaCommPostOnAlphaRes.post_view.post.removed).toBe(true);
+  // The spam post was removed before the ban, so it stays removed
+  const spamPostOnAlphaRes = await getPost(alpha, spamPost.id).then(
+    expectSuccess,
+  );
+  expect(spamPostOnAlphaRes.post_view.post.removed).toBe(true);
+
+  // Beta unbans the user and restores their content
+  await banPersonFromSite(beta, alphaUserOnBeta.person.id, false, true).then(
+    expectSuccess,
+  );
+
+  // Make sure both posts are restored on beta. The beta ban also removed the post in the alpha
+  // community, as a local ban removes all content of the user on that instance.
+  await waitUntilSuccess(
+    () => getPost(beta, betaCommPostOnBeta.post.id),
+    s => !s.post_view.post.removed,
+  );
+  await waitUntilSuccess(
+    () => getPost(beta, alphaCommPostOnBeta.post.id),
+    s => !s.post_view.post.removed,
+  );
+  // Make sure the post in the beta community is restored on alpha too
+  await waitUntilSuccess(
+    () => getPost(alpha, betaCommPost.id),
+    s => !s.post_view.post.removed,
+  );
+
+  // The spam post stays removed on both instances
+  const spamPostOnAlphaRes2 = await getPost(alpha, spamPost.id).then(
+    expectSuccess,
+  );
+  expect(spamPostOnAlphaRes2.post_view.post.removed).toBe(true);
+  const spamPostOnBetaRes = await getPost(beta, spamPostOnBeta.post.id).then(
+    expectSuccess,
+  );
+  expect(spamPostOnBetaRes.post_view.post.removed).toBe(true);
+
+  await followCommunity(beta, false, alphaCommunityOnBeta.community.id);
+  await unfollowRemotes(alpha);
+});
+
 test("Enforce community ban for federated user", async () => {
   if (!betaCommunity) {
     throw new Error("Missing beta community");
