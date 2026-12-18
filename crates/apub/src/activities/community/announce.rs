@@ -221,9 +221,15 @@ pub(crate) async fn can_accept_activity_in_community(
       Err(LemmyErrorType::CommunityHasNoFollowers)?
     }
     // Local only community can't federate
-    if community.visibility != CommunityVisibility::Public {
-      return Err(LemmyErrorType::CouldntFindCommunity.into());
-    }
+    check_community_visibility(community)?;
+  }
+  Ok(())
+}
+
+/// Local only community can't federate
+pub(crate) fn check_community_visibility(community: &ApubCommunity) -> LemmyResult<()> {
+  if community.visibility != CommunityVisibility::Public {
+    return Err(LemmyErrorType::CouldntFindCommunity.into());
   }
   Ok(())
 }
