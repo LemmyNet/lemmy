@@ -3359,6 +3359,7 @@ dependencies = [
  "actix-web",
  "actix-web-httpauth",
  "anyhow",
+ "bcrypt",
  "chrono",
  "derive-new",
  "diesel_ltree",

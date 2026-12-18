@@ -6,6 +6,7 @@ use crate::{
 use activitypub_federation::config::Data;
 use actix_web::{HttpRequest, http::header::Header};
 use actix_web_httpauth::headers::authorization::{Authorization, Bearer};
+use bcrypt::verify;
 use chrono::{DateTime, Days, Local, TimeZone, Utc};
 use enum_map::{EnumMap, enum_map};
 use lemmy_db_schema::{
@@ -49,7 +50,12 @@ use lemmy_db_views_community_moderator::{CommunityModeratorView, CommunityPerson
 use lemmy_db_views_local_image::LocalImageView;
 use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_site::SiteView;
-use lemmy_diesel_utils::{connection::DbPool, dburl::DbUrl, traits::Crud};
+use lemmy_diesel_utils::{
+  connection::DbPool,
+  dburl::DbUrl,
+  sensitive::SensitiveString,
+  traits::Crud,
+};
 use lemmy_utils::{
   CacheLock,
   MAX_COMMENT_DEPTH_LIMIT,
@@ -77,6 +83,7 @@ use lemmy_utils::{
 };
 use regex::{Regex, RegexSet, escape};
 use std::{collections::HashSet, sync::LazyLock};
+use tokio::task::spawn_blocking;
 use totp_rs::{Secret, Totp};
 use url::{ParseError, Url};
 use urlencoding::encode;
@@ -208,6 +215,22 @@ pub fn check_email_verified(
     && !local_user_view.local_user.email_verified
   {
     return Err(LemmyErrorType::EmailNotVerified.into());
+  }
+  Ok(())
+}
+
+/// Verify a user's password against the stored hash, and return an error if it is incorrect.
+pub async fn check_password_correct(
+  local_user_view: &LocalUserView,
+  password: SensitiveString,
+) -> LemmyResult<()> {
+  if let Some(password_encrypted) = local_user_view.local_user.password_encrypted.clone() {
+    let valid = spawn_blocking(move || verify(&password, &password_encrypted).ok())
+      .await?
+      .unwrap_or_default();
+    if !valid {
+      return Err(LemmyErrorType::IncorrectLogin.into());
+    }
   }
   Ok(())
 }

@@ -9,6 +9,7 @@ use lemmy_api_utils::{
   utils::{
     check_email_verified,
     check_local_user_deleted,
+    check_password_correct,
     check_registration_application,
     check_totp_2fa_valid,
   },
@@ -18,6 +19,7 @@ use lemmy_db_views_site::{
   SiteView,
   api::{Login, LoginResponse},
 };
+use lemmy_diesel_utils::sensitive::SensitiveString;
 use lemmy_utils::error::{LemmyErrorType, LemmyResult};
 use tokio::task::spawn_blocking;
 
@@ -27,7 +29,6 @@ pub async fn login(
   context: Data<LemmyContext>,
 ) -> LemmyResult<Json<LoginResponse>> {
   let site_view = SiteView::read_local(&mut context.pool()).await?;
-  let password = data.password.clone();
 
   // Fetch that username / email
   let username_or_email = data.username_or_email.clone();
@@ -35,30 +36,17 @@ pub async fn login(
     match LocalUserView::find_by_email_or_name(&mut context.pool(), &username_or_email).await {
       Ok(o) => o,
       Err(e) => {
-        spawn_blocking(move || {
-          // Dummy bcrypt verify for constant timing
-          let _ = verify(
-            &data.password,
-            "$2b$12$dt1Xr.ZGO8W1YtWoJRtpauM1.bkBt2C1Tck3XgZTSoBQRdGuYCTTy",
-          );
-        })
-        .await?;
+        dummy_bcrypt_verify(data.password.clone()).await?;
         return Err(e);
       }
     };
 
-  let Some(password_encrypted) = local_user_view.local_user.password_encrypted.clone() else {
-    // user registered via oauth and has no password (but dont reveal this to potential attacker)
-    return Err(LemmyErrorType::IncorrectLogin.into());
-  };
-
-  // Verify the password
-  let valid = spawn_blocking(move || verify(&password, &password_encrypted).ok())
-    .await?
-    .unwrap_or_default();
-  if !valid {
+  // user registered via oauth and has no password (but dont reveal this to potential attacker)
+  if local_user_view.local_user.password_encrypted.is_none() {
+    dummy_bcrypt_verify(data.password).await?;
     return Err(LemmyErrorType::IncorrectLogin.into());
   }
+  check_password_correct(&local_user_view, data.password.clone()).await?;
   check_local_user_deleted(&local_user_view)?;
   check_email_verified(&local_user_view, &site_view)?;
 
@@ -87,4 +75,17 @@ pub async fn login(
     verify_email_sent: false,
     registration_created: false,
   }))
+}
+
+/// Run a dummy bcrypt verify for constant timing, so attackers can't find out
+/// whether a username or password is valid from the response time.
+async fn dummy_bcrypt_verify(password: SensitiveString) -> LemmyResult<()> {
+  spawn_blocking(move || {
+    let _ = verify(
+      &password,
+      "$2b$12$dt1Xr.ZGO8W1YtWoJRtpauM1.bkBt2C1Tck3XgZTSoBQRdGuYCTTy",
+    );
+  })
+  .await?;
+  Ok(())
 }
