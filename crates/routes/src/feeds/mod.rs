@@ -182,14 +182,17 @@ async fn get_feed_user(
   name: web::Path<String>,
   context: web::Data<LemmyContext>,
 ) -> Result<HttpResponse, Error> {
+  // Check this before resolving the name, so that the response doesnt reveal
+  // whether the user exists on a private instance
+  let site_view = SiteView::read_local(&mut context.pool()).await?;
+  check_private_instance(&None, &site_view.local_site)?;
+
   let (name, domain) = split_name(&name);
 
   let person = Person::read_from_name(&mut context.pool(), name, domain, false)
     .await?
     .ok_or(ErrorBadRequest("not_found"))?;
 
-  let site_view = SiteView::read_local(&mut context.pool()).await?;
-  check_private_instance(&None, &site_view.local_site)?;
   let lang = get_lang_or_negotiate(&req, &context).await?;
 
   let content = PersonContentCombinedQuery {
@@ -235,6 +238,11 @@ async fn get_feed_community(
   name: web::Path<String>,
   context: web::Data<LemmyContext>,
 ) -> Result<HttpResponse, Error> {
+  // Check this before resolving the name, so that the response doesnt reveal
+  // whether the community exists on a private instance
+  let site_view = SiteView::read_local(&mut context.pool()).await?;
+  check_private_instance(&None, &site_view.local_site)?;
+
   let (name, domain) = split_name(&name);
   let community = Community::read_from_name(&mut context.pool(), name, domain, false)
     .await?
@@ -244,8 +252,6 @@ async fn get_feed_community(
     return Err(ErrorBadRequest("not_found"));
   }
 
-  let site_view = SiteView::read_local(&mut context.pool()).await?;
-  check_private_instance(&None, &site_view.local_site)?;
   let lang = get_lang_or_negotiate(&req, &context).await?;
 
   let posts = PostQuery {
@@ -278,13 +284,16 @@ async fn get_feed_multi_community(
   name: web::Path<String>,
   context: web::Data<LemmyContext>,
 ) -> Result<HttpResponse, Error> {
+  // Check this before resolving the name, so that the response doesnt reveal
+  // whether the multi-community exists on a private instance
+  let site_view = SiteView::read_local(&mut context.pool()).await?;
+  check_private_instance(&None, &site_view.local_site)?;
+
   let (name, domain) = split_name(&name);
   let multi_community = MultiCommunity::read_from_name(&mut context.pool(), name, domain, false)
     .await?
     .ok_or(ErrorBadRequest("not_found"))?;
 
-  let site_view = SiteView::read_local(&mut context.pool()).await?;
-  check_private_instance(&None, &site_view.local_site)?;
   let lang = get_lang_or_negotiate(&req, &context).await?;
 
   let posts = PostQuery {
