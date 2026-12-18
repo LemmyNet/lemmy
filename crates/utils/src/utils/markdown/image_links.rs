@@ -65,6 +65,7 @@ pub fn markdown_find_links(src: &str) -> Vec<(usize, usize)> {
   let mut res = vec![];
   res.extend(find_urls::<Linkified>(src));
   res.extend(find_urls::<Link>(src));
+  res.sort_unstable();
   res
 }
 
@@ -128,10 +129,10 @@ fn start_offset_impl(title: &Option<String>, url: &str, node_offset: usize) -> u
 
 impl UrlAndTitle for Linkified {
   fn start_offset(&self, node_offset: usize) -> usize {
-    node_offset - self.url.len() + 1
+    node_offset - self.url.len()
   }
   fn end_offset(&self, node_offset: usize) -> usize {
-    node_offset + 1
+    node_offset
   }
 }
 
@@ -164,6 +165,16 @@ mod tests {
   fn test_find_links() {
     let links = markdown_find_links("[test](https://example.com)");
     assert_eq!(vec![(7, 26)], links);
+
+    let links = markdown_find_links("https://example.org");
+    assert_eq!(vec![(0, 19)], links);
+
+    let links = markdown_find_links("ä https://example.org b");
+    assert_eq!(vec![(3, 22)], links);
+
+    // Plain links are found separately from markdown links, but returned in order
+    let links = markdown_find_links("[test](https://example.com)\nhttps://example.org\n");
+    assert_eq!(vec![(7, 26), (28, 47)], links);
 
     let links = find_urls::<Image>("![test](https://example.com)");
     assert_eq!(vec![(8, 27)], links);
