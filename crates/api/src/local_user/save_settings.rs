@@ -15,6 +15,7 @@ use lemmy_api_common::{
   SuccessResponse,
 };
 use lemmy_db_schema::{
+  sensitive::SensitiveString,
   source::{
     actor_language::LocalUserLanguage,
     local_user::{LocalUser, LocalUserUpdateForm},
@@ -107,7 +108,7 @@ pub async fn save_user_settings(
     (None, None)
   } else {
     (
-      Some(data.email.clone().map(|e| e.into_inner())),
+      Some(data.email.clone().map(SensitiveString::into_inner)),
       Some(false),
     )
   };
