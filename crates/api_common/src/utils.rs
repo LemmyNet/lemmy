@@ -491,6 +491,23 @@ pub async fn send_verification_email(
   Ok(())
 }
 
+/// Notify the previous email address that it was changed for this account
+pub async fn send_email_changed_email(
+  user: &LocalUserView,
+  new_email: &str,
+  settings: &Settings,
+) -> LemmyResult<()> {
+  let Some(old_email) = user.local_user.email.as_deref() else {
+    return Ok(());
+  };
+  let lang = get_interface_language(user);
+  let subject = lang.email_changed_subject(&user.person.name, &settings.hostname);
+  let body = lang.email_changed_body(&user.person.name, &settings.hostname, new_email);
+  send_email(&subject, old_email, &user.person.name, &body, settings).await?;
+
+  Ok(())
+}
+
 pub fn get_interface_language(user: &LocalUserView) -> Lang {
   lang_str_to_lang(&user.local_user.interface_language)
 }

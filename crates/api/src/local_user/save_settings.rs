@@ -9,11 +9,13 @@ use lemmy_api_common::{
     local_site_to_slur_regex,
     process_markdown_opt,
     proxy_image_link_opt_api,
+    send_email_changed_email,
     send_verification_email,
   },
   SuccessResponse,
 };
 use lemmy_db_schema::{
+  sensitive::SensitiveString,
   source::{
     actor_language::LocalUserLanguage,
     local_user::{LocalUser, LocalUserUpdateForm},
@@ -80,6 +82,9 @@ pub async fn save_user_settings(
       if LocalUser::is_email_taken(&mut context.pool(), email).await? {
         return Err(LemmyErrorType::EmailAlreadyExists)?;
       }
+      // alert current email address in case change was made by an attacker
+      send_email_changed_email(&local_user_view, email, context.settings()).await?;
+
       send_verification_email(
         &local_user_view,
         email,
@@ -97,6 +102,16 @@ pub async fn save_user_settings(
       Err(LemmyErrorType::EmailRequired)?
     }
   }
+
+  // Only set the email if the site doesn't require email verification
+  let (email, email_verified) = if site_view.local_site.require_email_verification {
+    (None, None)
+  } else {
+    (
+      Some(data.email.clone().map(SensitiveString::into_inner)),
+      Some(false),
+    )
+  };
 
   if let Some(Some(bio)) = &bio {
     is_valid_bio_field(bio)?;
@@ -140,6 +155,7 @@ pub async fn save_user_settings(
 
   let local_user_form = LocalUserUpdateForm {
     email,
+    email_verified,
     show_avatars: data.show_avatars,
     show_read_posts: data.show_read_posts,
     send_notifications_to_email: data.send_notifications_to_email,
