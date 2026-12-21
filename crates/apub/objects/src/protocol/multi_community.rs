@@ -21,7 +21,7 @@ pub struct Feed {
   pub r#type: FeedType,
   pub id: ObjectId<ApubMultiCommunity>,
   pub inbox: Url,
-  pub public_key: PublicKey,
+  pub public_key: Option<PublicKey>,
   pub following: CollectionId<ApubFeedCollection>,
   /// username, set at account creation and usually fixed after that
   pub preferred_username: String,

@@ -114,12 +114,11 @@ impl Activity for Update {
   }
 
   async fn receive(self, context: &Data<Self::DataType>) -> LemmyResult<()> {
-    match &self.object {
-      Either::Left(c) => {
+    match self.object.clone() {
+      Either::Left(mut c) => {
         let old_community = self.community(context).await?;
 
         // Never allow public key changes via Update activity, only fetched from origin instance.
-        let mut c = c.clone();
         c.public_key = None;
 
         let community = ApubCommunity::from_json(c, context).await?;
@@ -130,8 +129,11 @@ impl Activity for Update {
           Modlog::create(&mut context.pool(), &[form]).await?;
         }
       }
-      Either::Right(m) => {
-        ApubMultiCommunity::from_json(m.clone(), context).await?;
+      Either::Right(mut m) => {
+        // Never allow public key changes via Update activity, only fetched from origin instance.
+        m.public_key = None;
+
+        ApubMultiCommunity::from_json(m, context).await?;
       }
     }
     Ok(())
