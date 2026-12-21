@@ -4220,7 +4220,6 @@ dependencies = [
  "lemmy_apub_objects",
  "lemmy_apub_send",
  "lemmy_db_schema 1.0.0-beta.3",
- "lemmy_db_views_site",
  "lemmy_diesel_utils",
  "lemmy_routes",
  "lemmy_utils 1.0.0-beta.3",
