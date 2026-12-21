@@ -106,7 +106,10 @@ pub async fn save_user_settings(
   let (email, email_verified) = if site_view.local_site.require_email_verification {
     (None, None)
   } else {
-    (Some(data.email.clone().map(|e| e.into_inner())), Some(false))
+    (
+      Some(data.email.clone().map(|e| e.into_inner())),
+      Some(false),
+    )
   };
 
   if let Some(Some(bio)) = &bio {
