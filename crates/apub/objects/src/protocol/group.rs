@@ -30,7 +30,7 @@ pub struct Group {
   pub preferred_username: String,
   pub inbox: Url,
   pub followers: Option<Url>,
-  pub public_key: PublicKey,
+  pub public_key: Option<PublicKey>,
   /// title / display name
   pub name: Option<String>,
   // short description

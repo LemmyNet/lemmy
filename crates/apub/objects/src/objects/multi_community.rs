@@ -26,7 +26,7 @@ use lemmy_api_utils::{
 };
 use lemmy_db_schema::{
   source::{
-    multi_community::{MultiCommunity, MultiCommunityInsertForm},
+    multi_community::{MultiCommunity, MultiCommunityUpsertForm},
     person::Person,
   },
   traits::ApubActor,
@@ -111,7 +111,7 @@ impl Object for ApubMultiCommunity {
       id: self.ap_id.clone().into(),
       inbox: site_view.site.inbox_url.into(),
       // reusing pubkey from site instead of generating new one
-      public_key: site.public_key(),
+      public_key: Some(site.public_key()),
       following: self.following_url.clone().into(),
       preferred_username: self.name.clone(),
       name: self.title.clone(),
@@ -169,16 +169,16 @@ impl Object for ApubMultiCommunity {
       is_valid_display_name(title)?;
     }
 
-    let form = MultiCommunityInsertForm {
+    let form = MultiCommunityUpsertForm {
       creator_id: creator.id,
       instance_id: creator.instance_id,
       name,
       ap_id: Some(json.id.into()),
       local: Some(false),
-      title,
-      summary,
-      sidebar,
-      public_key: json.public_key.public_key_pem,
+      title: Some(title),
+      summary: Some(summary),
+      sidebar: Some(sidebar),
+      public_key: json.public_key.map(|k| k.public_key_pem),
       private_key: None,
       inbox_url: Some(json.inbox.into()),
       following_url: Some(json.following.clone().into()),

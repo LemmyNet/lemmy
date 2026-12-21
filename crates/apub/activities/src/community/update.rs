@@ -8,23 +8,26 @@ use activitypub_federation::{
   config::Data,
   kinds::{activity::UpdateType, public},
   protocol::verification::verify_urls_match,
-  traits::{Activity, Object},
+  traits::{Activity, Actor, Object},
 };
 use either::Either;
 use lemmy_api_utils::{context::LemmyContext, utils::check_community_deleted_removed};
 use lemmy_apub_objects::{
   objects::{community::ApubCommunity, multi_community::ApubMultiCommunity, person::ApubPerson},
   utils::{
-    functions::{generate_to, verify_mod_action, verify_visibility},
+    functions::{generate_to, verify_mod_action_strict, verify_visibility},
     protocol::InCommunity,
   },
 };
-use lemmy_db_schema::source::{
-  activity::ActivitySendTargets,
-  community::Community,
-  modlog::{Modlog, ModlogInsertForm},
-  multi_community::MultiCommunity,
-  person::Person,
+use lemmy_db_schema::{
+  source::{
+    activity::ActivitySendTargets,
+    community::Community,
+    modlog::{Modlog, ModlogInsertForm},
+    multi_community::MultiCommunity,
+    person::Person,
+  },
+  traits::ApubActor,
 };
 use lemmy_utils::error::{LemmyError, LemmyResult};
 use url::Url;
@@ -101,11 +104,7 @@ impl Activity for Update {
       Either::Left(c) => {
         let community = self.community(context).await?;
         verify_visibility(&self.to, &self.cc, &community)?;
-        let object_id = self
-          .object
-          .as_ref()
-          .either(|l| l.id.inner(), |r| r.id.inner());
-        verify_mod_action(&self.actor, object_id, &community, context).await?;
+        verify_mod_action_strict(&self.actor, &community, context).await?;
         check_community_deleted_removed(&community)?;
         ApubCommunity::verify(c, &community.ap_id.clone().into(), context).await?;
       }
@@ -118,11 +117,14 @@ impl Activity for Update {
   }
 
   async fn receive(self, context: &Data<Self::DataType>) -> LemmyResult<()> {
-    match &self.object {
-      Either::Left(c) => {
+    match self.object.clone() {
+      Either::Left(mut c) => {
         let old_community = self.community(context).await?;
 
-        let community = ApubCommunity::from_json(c.clone(), context).await?;
+        // Never allow public key changes via Update activity, only fetched from origin instance.
+        c.public_key = Some(old_community.public_key());
+
+        let community = ApubCommunity::from_json(c, context).await?;
 
         if old_community.visibility != community.visibility {
           let actor = self.actor.dereference(context).await?;
@@ -130,8 +132,17 @@ impl Activity for Update {
           Modlog::create(&mut context.pool(), &[form]).await?;
         }
       }
-      Either::Right(m) => {
-        ApubMultiCommunity::from_json(m.clone(), context).await?;
+      Either::Right(mut m) => {
+        let old_multi =
+          MultiCommunity::read_from_apub_id(&mut context.pool(), &m.id.inner().clone().into())
+            .await?;
+
+        // Never allow public key changes via Update activity, only fetched from origin instance.
+        if let Some(old_multi) = old_multi {
+          m.public_key = Some(ApubMultiCommunity::from(old_multi).public_key());
+        }
+
+        ApubMultiCommunity::from_json(m, context).await?;
       }
     }
     Ok(())

@@ -10,6 +10,7 @@ use activitypub_federation::{
   kinds::public,
   protocol::{values::MediaTypeMarkdownOrHtml, verification::verify_domains_match},
 };
+use chrono::{DateTime, Utc};
 use either::Either;
 use lemmy_api_utils::context::LemmyContext;
 use lemmy_db_schema::source::{
@@ -350,4 +351,33 @@ pub async fn verify_mod_action(
   check_is_mod_or_admin(&mut context.pool(), mod_.id, community.id).await?;
   CommunityPersonBanView::check(&mut context.pool(), mod_.id, community.id).await?;
   Ok(())
+}
+
+/// Stricter variant of `verify_mod_action` for activities which modify community settings or
+/// moderator membership. Only trusts the community's own instance.
+pub async fn verify_mod_action_strict(
+  mod_id: &ObjectId<ApubPerson>,
+  community: &Community,
+  context: &Data<LemmyContext>,
+) -> LemmyResult<()> {
+  if mod_id.inner().domain() == community.ap_id.domain() {
+    return Ok(());
+  }
+
+  let mod_ = mod_id.dereference(context).await?;
+  check_is_mod_or_admin(&mut context.pool(), mod_.id, community.id).await?;
+  CommunityPersonBanView::check(&mut context.pool(), mod_.id, community.id).await?;
+  Ok(())
+}
+
+/// Timestamp for upserting federated objects. Future timestamps are clamped to now, otherwise
+/// they would permanently block subsequent updates.
+pub fn apub_timestamp_or_now(
+  published: Option<DateTime<Utc>>,
+  updated: Option<DateTime<Utc>>,
+) -> DateTime<Utc> {
+  updated
+    .or(published)
+    .filter(|t| *t <= Utc::now())
+    .unwrap_or_else(Utc::now)
 }

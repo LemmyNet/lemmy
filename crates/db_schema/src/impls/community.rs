@@ -35,7 +35,7 @@ use lemmy_db_schema_file::{
   PersonId,
   enums::{CommunityFollowerState, CommunityNotificationsMode, CommunityVisibility, ListingType},
   newtypes::CommunityId,
-  schema::{comment, community, community_actions, instance, local_user, post},
+  schema::{comment, community, community_actions, instance, local_user, person, post},
 };
 use lemmy_diesel_utils::{
   connection::{DbPool, get_conn},
@@ -346,6 +346,8 @@ impl CommunityActions {
     let conn = &mut get_conn(pool).await?;
     let remote_community_id = remote_community.id;
     let follow_action = community_actions::table
+      .inner_join(person::table.on(person::id.eq(community_actions::person_id)))
+      .filter(person::local.eq(true))
       .filter(community_actions::followed_at.is_not_null())
       .filter(community_actions::community_id.eq(remote_community_id));
     let local_post = post::table
