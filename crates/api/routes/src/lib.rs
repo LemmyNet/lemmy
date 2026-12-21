@@ -36,6 +36,7 @@ use lemmy_api::{
     add_admin::add_admin,
     ban_person::ban_from_site,
     block::user_block_person,
+    change_email::change_email,
     change_password::change_password,
     change_password_after_reset::change_password_after_reset,
     export_data::export_user_data,
@@ -340,22 +341,35 @@ pub fn config(cfg: &mut ServiceConfig, rate_limit: &RateLimit) {
       )
       // User
       .service(
-        resource("/account/auth/resend_verification_email")
-          .wrap(rate_limit.resend_verification_email())
-          .route(post().to(resend_verification_email)),
-      )
-      .service(
         scope("/account/auth")
           .wrap(rate_limit.register())
           .route("/register", post().to(register))
           .route("/login", post().to(login))
           .route("/logout", post().to(logout))
-          .route("/password_reset", post().to(reset_password))
-          .route("/password_change", post().to(change_password_after_reset))
-          .route("/change_password", put().to(change_password))
-          .route("/totp/generate", post().to(generate_totp_secret))
-          .route("/totp/edit", post().to(edit_totp))
-          .route("/verify_email", post().to(verify_email)),
+          .service(
+            scope("/email")
+              .route("/change", put().to(change_email))
+              .route("/verify", post().to(verify_email))
+              .service(
+                resource("/resend_verification")
+                  .wrap(rate_limit.resend_verification_email())
+                  .route(post().to(resend_verification_email)),
+              ),
+          )
+          .service(
+            scope("/password")
+              .route("/change", put().to(change_password))
+              .route(
+                "/change_after_reset",
+                post().to(change_password_after_reset),
+              )
+              .route("/reset", post().to(reset_password)),
+          )
+          .service(
+            scope("/totp")
+              .route("/generate", post().to(generate_totp_secret))
+              .route("/edit", post().to(edit_totp)),
+          ),
       )
       .service(
         scope("/account")
