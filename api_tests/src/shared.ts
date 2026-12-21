@@ -504,6 +504,7 @@ export async function banPersonFromSite(
   person_id: number,
   ban: boolean,
   remove_or_restore_data: boolean,
+  expires_at?: number,
 ) {
   // Make sure lemmy-beta/c/main is cached on lemmy_alpha
   const form: BanPerson = {
@@ -511,6 +512,7 @@ export async function banPersonFromSite(
     ban,
     remove_or_restore_data,
     reason: "ban",
+    expires_at,
   };
   return api.banPerson(form);
 }
