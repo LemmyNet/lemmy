@@ -118,6 +118,7 @@ impl LocalUser {
     // - An admin has interacted with the application
     // - The app is older than a week
     // - The accepted_application is false
+    // - The user is not an admin
     let old_denied_registrations = registration_application::table
       .filter(registration_application::admin_id.is_not_null())
       .filter(registration_application::published.lt(now() - 1.week()))
@@ -128,6 +129,7 @@ impl LocalUser {
     let local_users = local_user::table
       .filter(local_user::id.eq_any(old_denied_registrations))
       .filter(not(local_user::accepted_application))
+      .filter(local_user::admin.eq(false))
       .select(local_user::person_id);
 
     // Delete the person rows, which should automatically clear the local_user ones
