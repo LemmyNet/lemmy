@@ -73,7 +73,7 @@ pub async fn upload_user_avatar(
     &context,
   )
   .await?;
-  delete_old_image(&local_user_view.person.avatar, &context).await?;
+  delete_old_image(&local_user_view.person.avatar, &context).await;
 
   let form = PersonUpdateForm {
     avatar: Some(Some(image.image_url.clone().into())),
@@ -102,7 +102,7 @@ pub async fn upload_user_banner(
     &context,
   )
   .await?;
-  delete_old_image(&local_user_view.person.banner, &context).await?;
+  delete_old_image(&local_user_view.person.banner, &context).await;
 
   let form = PersonUpdateForm {
     banner: Some(Some(image.image_url.clone().into())),
@@ -139,7 +139,7 @@ pub async fn upload_community_icon(
     .await
     .is_ok()
   {
-    delete_old_image(&community.icon, &context).await?;
+    delete_old_image(&community.icon, &context).await;
   }
 
   let form = CommunityUpdateForm {
@@ -177,7 +177,7 @@ pub async fn upload_community_banner(
     .await
     .is_ok()
   {
-    delete_old_image(&community.banner, &context).await?;
+    delete_old_image(&community.banner, &context).await;
   }
 
   let form = CommunityUpdateForm {
@@ -211,7 +211,7 @@ pub async fn upload_site_icon(
     &context,
   )
   .await?;
-  delete_old_image(&site.icon, &context).await?;
+  delete_old_image(&site.icon, &context).await;
 
   let form = SiteUpdateForm {
     icon: Some(Some(image.image_url.clone().into())),
@@ -244,7 +244,7 @@ pub async fn upload_site_banner(
     &context,
   )
   .await?;
-  delete_old_image(&site.banner, &context).await?;
+  delete_old_image(&site.banner, &context).await;
 
   let form = SiteUpdateForm {
     banner: Some(Some(image.image_url.clone().into())),
