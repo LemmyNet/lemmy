@@ -613,6 +613,8 @@ pub struct SaveUserSettings {
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-rs", ts(optional_fields, export))]
 pub struct EditTotp {
+  /// Your current password. Empty for oauth-only users.
+  pub old_password: SensitiveString,
   pub totp_token: String,
   pub enabled: bool,
 }
