@@ -155,7 +155,14 @@ pub fn is_top_mod(
   community_mods: &[CommunityModeratorView],
 ) -> LemmyResult<()> {
   check_local_user_banned_or_deleted(local_user_view)?;
-  if local_user_view.person.id
+  is_top_mod_person(&local_user_view.person, community_mods)
+}
+
+pub fn is_top_mod_person(
+  person: &Person,
+  community_mods: &[CommunityModeratorView],
+) -> LemmyResult<()> {
+  if person.id
     != community_mods
       .first()
       .map(|cm| cm.moderator.id)
