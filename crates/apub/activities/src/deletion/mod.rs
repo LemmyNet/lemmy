@@ -15,7 +15,7 @@ use activitypub_federation::{
 use lemmy_api_utils::{
   context::LemmyContext,
   plugins::{plugin_hook_after, plugin_hook_before},
-  utils::{check_community_deleted_removed, purge_user_account},
+  utils::{check_community_deleted_removed, is_top_mod_person, purge_user_account},
 };
 use lemmy_apub_objects::{
   objects::{
@@ -45,6 +45,7 @@ use lemmy_db_schema::source::{
   private_message::{PrivateMessage as DbPrivateMessage, PrivateMessageUpdateForm},
 };
 use lemmy_db_schema_file::enums::CommunityVisibility;
+use lemmy_db_views_community_moderator::CommunityModeratorView;
 use lemmy_db_views_site::{SiteView, api::DeleteUserForm};
 use lemmy_diesel_utils::traits::Crud;
 use lemmy_utils::{error::LemmyResult, spawn_try_task};
@@ -221,13 +222,21 @@ pub(crate) async fn verify_delete_activity(
   match object {
     DeletableObjects::Community(community) => {
       verify_visibility(&activity.to, &[], &community)?;
+
+      // community deletion is always a mod (or admin) action
+      verify_mod_action(&activity.actor, activity.object.id(), &community, context).await?;
+
       if community.local {
         // can only do this check for local community, in remote case it would try to fetch the
         // deleted community (which fails)
         verify_person_in_community(&activity.actor, &community, context).await?;
+
+        // Make sure deleter is the top mod
+        let mod_ = &activity.actor.dereference(context).await?;
+        let community_mods =
+          CommunityModeratorView::for_community(&mut context.pool(), community.id).await?;
+        is_top_mod_person(mod_, &community_mods)?;
       }
-      // community deletion is always a mod (or admin) action
-      verify_mod_action(&activity.actor, activity.object.id(), &community, context).await?;
     }
     DeletableObjects::Person(person) => {
       verify_is_public(&activity.to, &[])?;

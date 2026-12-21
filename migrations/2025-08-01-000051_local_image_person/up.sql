@@ -29,3 +29,5 @@ ALTER TABLE local_image
     ALTER CONSTRAINT local_image_person_id_fkey NOT DEFERRABLE,
     ALTER CONSTRAINT local_image_thumbnail_for_post_id_fkey NOT DEFERRABLE;
 
+ANALYZE local_image;
+

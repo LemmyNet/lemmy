@@ -29,6 +29,7 @@ use lemmy_db_schema::{
   utils::limit_fetch,
 };
 use lemmy_db_schema_file::{
+  aliases,
   newtypes::{
     CommentReportId,
     CommunityId,
@@ -37,7 +38,7 @@ use lemmy_db_schema_file::{
     PostReportId,
     PrivateMessageReportId,
   },
-  schema::{comment_report, community_actions, post_report, report_combined},
+  schema::{comment_report, community_actions, person, post_report, report_combined},
 };
 use lemmy_db_views_report_combined_sql::report_combined_joins;
 use lemmy_diesel_utils::{
@@ -136,7 +137,7 @@ impl ReportCombinedViewInternal {
     let conn = &mut get_conn(pool).await?;
 
     let mut query = report_combined_joins(user.person.id, user.person.instance_id)
-      .filter(not(report_combined::resolved))
+      .filter(filter_needs_local_review())
       .select(count(report_combined::id))
       .into_boxed();
 
@@ -250,9 +251,12 @@ impl ReportCombinedQuery {
       }
     }
 
+    // A remote resolve sets `resolved` and does not write `resolved_locally`. It stays in the
+    // open queue when the reporter or the reported item's creator is local. A community report has
+    // no item creator. A local close still removes it, and a later remote resolve cannot reopen it.
     let unresolved_only = self.unresolved_only.unwrap_or_default();
     if unresolved_only {
-      query = query.filter(not(report_combined::resolved));
+      query = query.filter(filter_needs_local_review());
     };
 
     let sort_direction = match self.sort.unwrap_or_default() {
@@ -316,6 +320,20 @@ fn filter_violates_instance_rules() -> _ {
     .or(comment_report::violates_instance_rules)
     .or(report_combined::community_report_id.is_not_null())
     .or(report_combined::private_message_report_id.is_not_null())
+}
+
+/// Open for a local review: nobody here has closed it, and either nobody has closed it or the
+/// reporter or reported item's creator is a local person.
+///
+/// Both people are already on `report_combined`. A community report has no item creator, so only
+/// the reporter can keep it after a remote resolve.
+#[diesel::dsl::auto_type]
+fn filter_needs_local_review() -> _ {
+  not(report_combined::resolved_locally).and(
+    not(report_combined::resolved)
+      .or(aliases::person1.field(person::local).eq(true))
+      .or(person::local.eq(true)),
+  )
 }
 
 impl InternalToCombinedView for ReportCombinedViewInternal {
@@ -453,7 +471,7 @@ mod tests {
     },
     traits::{Bannable, Reportable},
   };
-  use lemmy_db_schema_file::schema::report_combined;
+  use lemmy_db_schema_file::schema::{comment, post, report_combined};
   use lemmy_diesel_utils::{
     connection::{DbPool, build_db_pool_for_tests, get_conn},
     traits::Crud,
@@ -717,6 +735,7 @@ mod tests {
     let update_form = UpdatePostReportForm {
       resolver_id: Some(data.timmy.id),
       resolved: Some(true),
+      resolved_locally: Some(true),
       conclusion: Some(Some("This is the conclusion of the report...".to_string())),
       ..Default::default()
     };
@@ -788,6 +807,7 @@ mod tests {
     let update_form = UpdatePrivateMessageReportForm {
       resolver_id: Some(data.admin_view.person.id),
       resolved: Some(true),
+      resolved_locally: Some(true),
       conclusion: Some(Some("This is the conclusion of the report...".to_string())),
       ..Default::default()
     };
@@ -1011,6 +1031,7 @@ mod tests {
     let update_form = UpdateCommentReportForm {
       resolver_id: Some(data.timmy.id),
       resolved: Some(true),
+      resolved_locally: Some(true),
       conclusion: Some(Some("This is the conclusion of the report".to_string())),
       ..Default::default()
     };
@@ -1127,6 +1148,7 @@ mod tests {
     let update_form = UpdateCommunityReportForm {
       resolver_id: Some(data.admin_view.person.id),
       resolved: Some(true),
+      resolved_locally: Some(true),
       conclusion: Some(Some("This is the conclusion of the report".to_string())),
       ..Default::default()
     };
@@ -1331,6 +1353,430 @@ mod tests {
     // Make sure timmy is seen as banned.
     assert_eq!(read_sara_report_view.creator_banned, true);
 
+    cleanup(data, pool).await?;
+
+    Ok(())
+  }
+
+  #[tokio::test]
+  #[serial]
+  async fn remote_resolve_stays_in_local_queue() -> LemmyResult<()> {
+    let pool = &build_db_pool_for_tests();
+    let pool = &mut pool.into();
+    let data = init_data(pool).await?;
+
+    let sara_report_form = PostReportForm {
+      creator_id: data.sara.id,
+      post_id: data.post.id,
+      original_post_name: "Orig post".into(),
+      original_post_url: None,
+      original_post_body: None,
+      reason: "from sara".into(),
+      violates_instance_rules: false,
+    };
+    let sara_report = PostReport::report(pool, &sara_report_form).await?;
+
+    let jessica_report_form = CommunityReportForm {
+      creator_id: data.jessica.id,
+      community_id: data.community.id,
+      original_community_name: data.community.name.clone(),
+      original_community_title: data.community.title.clone(),
+      original_community_banner: None,
+      original_community_summary: None,
+      original_community_sidebar: None,
+      original_community_icon: None,
+      reason: "from jessica".into(),
+    };
+    CommunityReport::report(pool, &jessica_report_form).await?;
+
+    // Incoming ActivityPub resolve sets `resolved` only. The local queue is unchanged.
+    PostReport::resolve_apub(pool, data.post.id, data.sara.id, data.timmy.id).await?;
+
+    let after_remote_resolve = ReportCombinedQuery {
+      unresolved_only: Some(true),
+      show_community_rule_violations: Some(true),
+      ..Default::default()
+    }
+    .list(pool, &data.admin_view)
+    .await?;
+    assert_length!(2, after_remote_resolve);
+    let post_view =
+      ReportCombinedViewInternal::read_post_report(pool, sara_report.id, &data.timmy).await?;
+    assert!(post_view.post_report.resolved);
+    assert!(!post_view.post_report.resolved_locally);
+
+    let count_after_remote =
+      ReportCombinedViewInternal::get_report_count(pool, &data.admin_view).await?;
+    // Community reports are admin-visible, post reports are not unless they violate instance rules
+    // or are old. The post report still counts for the community mod.
+    let mod_count_after_remote =
+      ReportCombinedViewInternal::get_report_count(pool, &data.timmy_view).await?;
+    assert_eq!(1, mod_count_after_remote);
+    assert_eq!(1, count_after_remote);
+
+    // A remote remove of the community also must not clear the local queue.
+    CommunityReport::resolve_all_for_object_apub(pool, data.community.id, data.timmy.id).await?;
+    let after_remote_remove = ReportCombinedQuery {
+      unresolved_only: Some(true),
+      show_community_rule_violations: Some(true),
+      ..Default::default()
+    }
+    .list(pool, &data.admin_view)
+    .await?;
+    assert_length!(2, after_remote_remove);
+
+    // A local admin resolve sets both flags and removes it from the queue.
+    PostReport::update_resolved(
+      pool,
+      sara_report.id,
+      &UpdatePostReportForm {
+        resolver_id: Some(data.timmy.id),
+        resolved: Some(true),
+        resolved_locally: Some(true),
+        ..Default::default()
+      },
+    )
+    .await?;
+
+    let after_local_resolve = ReportCombinedQuery {
+      unresolved_only: Some(true),
+      show_community_rule_violations: Some(true),
+      ..Default::default()
+    }
+    .list(pool, &data.admin_view)
+    .await?;
+    assert_length!(1, after_local_resolve);
+    if let ReportCombinedView::Community(v) = &after_local_resolve[0] {
+      assert!(v.community_report.resolved);
+      assert!(!v.community_report.resolved_locally);
+    } else {
+      panic!("wrong type");
+    }
+
+    let mod_count_after_local =
+      ReportCombinedViewInternal::get_report_count(pool, &data.timmy_view).await?;
+    assert_eq!(0, mod_count_after_local);
+
+    // A later remote resolve must not reopen a report a local admin already closed.
+    PostReport::resolve_apub(pool, data.post.id, data.sara.id, data.jessica.id).await?;
+    let after_remote_follows_local =
+      ReportCombinedViewInternal::read_post_report(pool, sara_report.id, &data.timmy).await?;
+    assert!(after_remote_follows_local.post_report.resolved);
+    assert!(after_remote_follows_local.post_report.resolved_locally);
+    let still_closed = ReportCombinedQuery {
+      unresolved_only: Some(true),
+      show_community_rule_violations: Some(true),
+      ..Default::default()
+    }
+    .list(pool, &data.admin_view)
+    .await?;
+    assert_length!(1, still_closed);
+
+    cleanup(data, pool).await?;
+
+    Ok(())
+  }
+
+  /// A remote resolve of a report that does not involve a local person leaves the open list.
+  /// The row stays, with `resolved` set and `resolved_locally` untouched.
+  #[tokio::test]
+  #[serial]
+  async fn remote_resolve_without_local_interest_leaves_queue() -> LemmyResult<()> {
+    let pool = &build_db_pool_for_tests();
+    let pool = &mut pool.into();
+    let data = init_data(pool).await?;
+
+    let remote_instance = Instance::read_or_create(pool, "remote.example").await?;
+    let remote_form = PersonInsertForm {
+      local: Some(false),
+      ..PersonInsertForm::test_form(remote_instance.id, "remote_interest_rcv")
+    };
+    let remote_person = Person::create(pool, &remote_form).await?;
+    let remote_community = Community::create(
+      pool,
+      &CommunityInsertForm {
+        local: Some(false),
+        ..CommunityInsertForm::new(
+          remote_instance.id,
+          "remote interest community crv".to_string(),
+          "pubkey".to_string(),
+        )
+      },
+    )
+    .await?;
+    let remote_post = Post::create(
+      pool,
+      &PostInsertForm::new("remote post".into(), remote_person.id, remote_community.id),
+    )
+    .await?;
+    // `Post::create` marks the row local and assigns a local ap_id. This copy is a remote post.
+    {
+      let conn = &mut get_conn(pool).await?;
+      update(post::table.find(remote_post.id))
+        .set(post::local.eq(false))
+        .execute(conn)
+        .await?;
+    }
+
+    // This copy exists because a local user mods the remote community, not because anyone here
+    // filed or wrote the report.
+    let timmy_moderator_form = CommunityModeratorForm::new(remote_community.id, data.timmy.id);
+    CommunityActions::join(pool, &timmy_moderator_form).await?;
+
+    let remote_report = PostReport::report(
+      pool,
+      &PostReportForm {
+        creator_id: remote_person.id,
+        post_id: remote_post.id,
+        original_post_name: "remote post".into(),
+        original_post_url: None,
+        original_post_body: None,
+        reason: "spam".into(),
+        violates_instance_rules: false,
+      },
+    )
+    .await?;
+
+    // A local-interest report on the same list, so the assertion is not an empty-list accident.
+    PostReport::report(
+      pool,
+      &PostReportForm {
+        creator_id: data.sara.id,
+        post_id: data.post.id,
+        original_post_name: "Orig post".into(),
+        original_post_url: None,
+        original_post_body: None,
+        reason: "from sara".into(),
+        violates_instance_rules: false,
+      },
+    )
+    .await?;
+
+    PostReport::resolve_apub(pool, remote_post.id, remote_person.id, remote_person.id).await?;
+    PostReport::resolve_apub(pool, data.post.id, data.sara.id, remote_person.id).await?;
+
+    let open = ReportCombinedQuery {
+      unresolved_only: Some(true),
+      show_community_rule_violations: Some(true),
+      ..Default::default()
+    }
+    .list(pool, &data.admin_view)
+    .await?;
+    assert_length!(1, open);
+    let ReportCombinedView::Post(kept) = &open[0] else {
+      panic!("wrong type");
+    };
+    assert_eq!(data.post.id, kept.post.id);
+
+    let dropped =
+      ReportCombinedViewInternal::read_post_report(pool, remote_report.id, &data.timmy).await?;
+    assert!(dropped.post_report.resolved);
+    assert!(!dropped.post_report.resolved_locally);
+
+    let mod_count = ReportCombinedViewInternal::get_report_count(pool, &data.timmy_view).await?;
+    assert_eq!(1, mod_count);
+
+    Instance::delete(pool, remote_instance.id).await?;
+    cleanup(data, pool).await?;
+
+    Ok(())
+  }
+
+  /// A remote reply to a local comment leaves the queue. Neither the reporter nor the comment
+  /// author is local.
+  #[tokio::test]
+  #[serial]
+  async fn reply_to_local_person_leaves_queue() -> LemmyResult<()> {
+    let pool = &build_db_pool_for_tests();
+    let pool = &mut pool.into();
+    let data = init_data(pool).await?;
+
+    let remote_instance = Instance::read_or_create(pool, "remote-reply.example").await?;
+    let remote_person = Person::create(
+      pool,
+      &PersonInsertForm {
+        local: Some(false),
+        ..PersonInsertForm::test_form(remote_instance.id, "remote_reply_rcv")
+      },
+    )
+    .await?;
+    let remote_community = Community::create(
+      pool,
+      &CommunityInsertForm {
+        local: Some(false),
+        ..CommunityInsertForm::new(
+          remote_instance.id,
+          "remote reply community".to_string(),
+          "pubkey".to_string(),
+        )
+      },
+    )
+    .await?;
+    let remote_post = Post::create(
+      pool,
+      &PostInsertForm::new(
+        "remote reply post".into(),
+        remote_person.id,
+        remote_community.id,
+      ),
+    )
+    .await?;
+    {
+      let conn = &mut get_conn(pool).await?;
+      update(post::table.find(remote_post.id))
+        .set(post::local.eq(false))
+        .execute(conn)
+        .await?;
+    }
+
+    let local_parent = Comment::create(
+      pool,
+      &CommentInsertForm::new(
+        data.timmy.id,
+        remote_post.id,
+        remote_community.id,
+        "local parent".into(),
+      ),
+      None,
+    )
+    .await?;
+    let remote_reply = Comment::create(
+      pool,
+      &CommentInsertForm::new(
+        remote_person.id,
+        remote_post.id,
+        remote_community.id,
+        "remote reply".into(),
+      ),
+      Some(&local_parent.path),
+    )
+    .await?;
+    {
+      let conn = &mut get_conn(pool).await?;
+      update(comment::table.find(remote_reply.id))
+        .set(comment::local.eq(false))
+        .execute(conn)
+        .await?;
+    }
+
+    let reply_report = CommentReport::report(
+      pool,
+      &CommentReportForm {
+        creator_id: remote_person.id,
+        comment_id: remote_reply.id,
+        original_comment_text: "remote reply".into(),
+        reason: "reply to local person".into(),
+        violates_instance_rules: false,
+      },
+    )
+    .await?;
+    CommentReport::resolve_apub(pool, remote_reply.id, remote_person.id, remote_person.id).await?;
+
+    let open = ReportCombinedQuery {
+      unresolved_only: Some(true),
+      show_community_rule_violations: Some(true),
+      ..Default::default()
+    }
+    .list(pool, &data.admin_view)
+    .await?;
+    assert_length!(0, open);
+    let dropped =
+      ReportCombinedViewInternal::read_comment_report(pool, reply_report.id, &data.timmy).await?;
+    assert!(dropped.comment_report.resolved);
+    assert!(!dropped.comment_report.resolved_locally);
+
+    Instance::delete(pool, remote_instance.id).await?;
+    cleanup(data, pool).await?;
+
+    Ok(())
+  }
+
+  /// Neither a remote post in a local community nor a remote report of that community stays.
+  /// The reporter and the post author are both remote, and a community report has no item creator.
+  #[tokio::test]
+  #[serial]
+  async fn remote_post_in_local_community_leaves_queue() -> LemmyResult<()> {
+    let pool = &build_db_pool_for_tests();
+    let pool = &mut pool.into();
+    let data = init_data(pool).await?;
+
+    let remote_instance = Instance::read_or_create(pool, "remote-local-community.example").await?;
+    let remote_person = Person::create(
+      pool,
+      &PersonInsertForm {
+        local: Some(false),
+        ..PersonInsertForm::test_form(remote_instance.id, "remote_local_community_rcv")
+      },
+    )
+    .await?;
+    let remote_post = Post::create(
+      pool,
+      &PostInsertForm::new(
+        "remote post in local community".into(),
+        remote_person.id,
+        data.community.id,
+      ),
+    )
+    .await?;
+    {
+      let conn = &mut get_conn(pool).await?;
+      update(post::table.find(remote_post.id))
+        .set(post::local.eq(false))
+        .execute(conn)
+        .await?;
+    }
+
+    let post_report = PostReport::report(
+      pool,
+      &PostReportForm {
+        creator_id: remote_person.id,
+        post_id: remote_post.id,
+        original_post_name: "remote post in local community".into(),
+        original_post_url: None,
+        original_post_body: None,
+        reason: "remote spam in local community".into(),
+        violates_instance_rules: false,
+      },
+    )
+    .await?;
+    CommunityReport::report(
+      pool,
+      &CommunityReportForm {
+        creator_id: remote_person.id,
+        community_id: data.community.id,
+        original_community_name: data.community.name.clone(),
+        original_community_title: data.community.title.clone(),
+        original_community_banner: None,
+        original_community_summary: None,
+        original_community_sidebar: None,
+        original_community_icon: None,
+        reason: "report of the local community".into(),
+      },
+    )
+    .await?;
+
+    PostReport::resolve_apub(pool, remote_post.id, remote_person.id, remote_person.id).await?;
+    CommunityReport::resolve_apub(pool, data.community.id, remote_person.id, remote_person.id)
+      .await?;
+
+    let open = ReportCombinedQuery {
+      unresolved_only: Some(true),
+      show_community_rule_violations: Some(true),
+      ..Default::default()
+    }
+    .list(pool, &data.admin_view)
+    .await?;
+    assert_length!(0, open);
+
+    let dropped =
+      ReportCombinedViewInternal::read_post_report(pool, post_report.id, &data.timmy).await?;
+    assert!(dropped.post_report.resolved);
+    assert!(!dropped.post_report.resolved_locally);
+
+    let mod_count = ReportCombinedViewInternal::get_report_count(pool, &data.timmy_view).await?;
+    assert_eq!(0, mod_count);
+
+    Instance::delete(pool, remote_instance.id).await?;
     cleanup(data, pool).await?;
 
     Ok(())

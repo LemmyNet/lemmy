@@ -1,4 +1,4 @@
-use super::utils::delete_old_image;
+use super::utils::{delete_old_image, validate_community_image};
 use actix_web::web::*;
 use lemmy_api_utils::{
   context::LemmyContext,
@@ -25,7 +25,7 @@ pub async fn delete_site_icon(
   let site = SiteView::read_local(&mut context.pool()).await?.site;
   is_admin(&local_user_view)?;
 
-  delete_old_image(&site.icon, &context).await?;
+  delete_old_image(&site.icon, &context).await;
 
   let form = SiteUpdateForm {
     icon: Some(None),
@@ -42,7 +42,7 @@ pub async fn delete_site_banner(
   let site = SiteView::read_local(&mut context.pool()).await?.site;
   is_admin(&local_user_view)?;
 
-  delete_old_image(&site.banner, &context).await?;
+  delete_old_image(&site.banner, &context).await;
 
   let form = SiteUpdateForm {
     banner: Some(None),
@@ -61,7 +61,9 @@ pub async fn delete_community_icon(
   let community = Community::read(&mut context.pool(), data.id).await?;
   is_mod_or_admin(&mut context.pool(), &local_user_view, community.id).await?;
 
-  delete_old_image(&community.icon, &context).await?;
+  validate_community_image(&community.icon, community.id, &context).await?;
+
+  delete_old_image(&community.icon, &context).await;
 
   let form = CommunityUpdateForm {
     icon: Some(None),
@@ -80,7 +82,9 @@ pub async fn delete_community_banner(
   let community = Community::read(&mut context.pool(), data.id).await?;
   is_mod_or_admin(&mut context.pool(), &local_user_view, community.id).await?;
 
-  delete_old_image(&community.banner, &context).await?;
+  validate_community_image(&community.banner, community.id, &context).await?;
+
+  delete_old_image(&community.banner, &context).await;
 
   let form = CommunityUpdateForm {
     banner: Some(None),
@@ -95,7 +99,7 @@ pub async fn delete_user_avatar(
   context: Data<LemmyContext>,
   local_user_view: LocalUserView,
 ) -> LemmyResult<Json<SuccessResponse>> {
-  delete_old_image(&local_user_view.person.avatar, &context).await?;
+  delete_old_image(&local_user_view.person.avatar, &context).await;
 
   let form = PersonUpdateForm {
     avatar: Some(None),
@@ -110,7 +114,7 @@ pub async fn delete_user_banner(
   context: Data<LemmyContext>,
   local_user_view: LocalUserView,
 ) -> LemmyResult<Json<SuccessResponse>> {
-  delete_old_image(&local_user_view.person.banner, &context).await?;
+  delete_old_image(&local_user_view.person.banner, &context).await;
 
   let form = PersonUpdateForm {
     banner: Some(None),

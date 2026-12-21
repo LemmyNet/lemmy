@@ -155,7 +155,14 @@ pub fn is_top_mod(
   community_mods: &[CommunityModeratorView],
 ) -> LemmyResult<()> {
   check_local_user_banned_or_deleted(local_user_view)?;
-  if local_user_view.person.id
+  is_top_mod_person(&local_user_view.person, community_mods)
+}
+
+pub fn is_top_mod_person(
+  person: &Person,
+  community_mods: &[CommunityModeratorView],
+) -> LemmyResult<()> {
+  if person.id
     != community_mods
       .first()
       .map(|cm| cm.moderator.id)
@@ -952,6 +959,9 @@ async fn proxy_image_link_internal(
 ) -> LemmyResult<DbUrl> {
   context.is_valid_ip(&link).await?;
   // Dont rewrite links pointing to local domain.
+  // Note: this lets remote a federated community icon/banner point at a preexisting
+  // local image. `local_image.community_id` is not set here to prevent deletion of
+  // arbitrary local images via `delete_community_icon` / `delete_community_banner`.
   if link.domain() == Some(&context.settings().hostname) {
     Ok(link.into())
   } else if local_site.image_mode == ImageMode::ProxyAllImages {

@@ -106,3 +106,5 @@ CREATE TYPE community_notifications_mode_enum AS enum (
 ALTER TABLE community_actions
     ADD COLUMN notifications community_notifications_mode_enum;
 
+ANALYZE notification;
+

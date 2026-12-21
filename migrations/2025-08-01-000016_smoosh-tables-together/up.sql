@@ -381,3 +381,7 @@ FROM post_actions;
 CREATE statistics post_actions_liked_stat ON (liked IS NULL), (vote_is_upvote IS NULL), (post_id IS NULL)
 FROM post_actions;
 
+ANALYZE comment_actions,
+post_actions,
+community_actions;
+

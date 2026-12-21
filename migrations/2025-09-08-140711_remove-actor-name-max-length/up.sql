@@ -24,3 +24,6 @@ ALTER TABLE person
 ALTER TABLE community
     ALTER COLUMN title TYPE varchar(50);
 
+ANALYZE person,
+community;
+

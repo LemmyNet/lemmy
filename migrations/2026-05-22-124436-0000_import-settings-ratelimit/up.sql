@@ -8,3 +8,5 @@ SET
 WHERE
     import_user_settings_max_requests = 1;
 
+ANALYZE local_site_rate_limit;
+

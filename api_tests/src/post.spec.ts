@@ -704,9 +704,13 @@ test("Enforce site ban federation for federated user", async () => {
   // post should also be removed on alpha
   const alphaRemovedPost = await waitUntilSuccess(
     () => getPost(alpha, postRes1.post_view.post.id),
-    s => s.post_view.post.removed,
+    s => s.post_view.post.removed && s.post_view.creator_banned,
   );
   expect(alphaRemovedPost.post_view.post.removed).toBe(true);
+
+  // Alpha shows the creator as permanently banned by beta
+  expect(alphaRemovedPost.post_view.creator_banned).toBe(true);
+  expect(alphaRemovedPost.post_view.creator_ban_expires_at).toBeUndefined();
 
   // User should not be shown to be banned from alpha
   const alphaPerson2 = (await getMyUser(alphaUserHttp).then(expectSuccess))
@@ -714,6 +718,77 @@ test("Enforce site ban federation for federated user", async () => {
   expect(alphaPerson2.banned).toBe(false);
 
   // post to beta community is rejected
+  await jestLemmyError(
+    () =>
+      createPost(alphaUserHttp, betaCommunity!.community.id).then(
+        expectFailure,
+      ),
+    new LemmyError("site_ban", statusBadRequest),
+  );
+
+  await unfollowRemotes(alpha);
+});
+
+test("Enforce temporary site ban federation for federated user", async () => {
+  if (!betaCommunity) {
+    throw new Error("Missing beta community");
+  }
+
+  // create a test user
+  const alphaUserHttp = await registerUser(alpha, alphaUrl);
+  const alphaUserPerson = (await getMyUser(alphaUserHttp).then(expectSuccess))
+    .local_user_view.person;
+  const alphaUserActorId = alphaUserPerson?.ap_id;
+  if (!alphaUserActorId) {
+    throw new Error("Missing alpha user actor id");
+  }
+  await followBeta(alphaUserHttp);
+
+  const alphaUserOnBeta = await resolvePerson(beta, alphaUserActorId);
+  expect(alphaUserOnBeta?.banned).toBe(false);
+  if (!alphaUserOnBeta?.person) {
+    throw new Error("Missing alpha person");
+  }
+
+  // alpha makes post in beta community, it federates to beta instance
+  const postRes = await createPost(
+    alphaUserHttp,
+    betaCommunity.community.id,
+  ).then(expectSuccess);
+  const betaPost = await waitForPost(beta, postRes.post_view.post);
+  expect(betaPost?.post).toBeDefined();
+
+  // Ban them from beta for one day, keeping their data
+  const banExpiresAt = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
+  const banAlphaOnBeta = await banPersonFromSite(
+    beta,
+    alphaUserOnBeta.person.id,
+    true,
+    false,
+    banExpiresAt,
+  ).then(expectSuccess);
+  expect(banAlphaOnBeta.person_view.banned).toBe(true);
+  expect(Date.parse(banAlphaOnBeta.person_view.ban_expires_at ?? "")).toBe(
+    banExpiresAt * 1000,
+  );
+
+  // Alpha shows the creator as banned by beta, with the ban's expiry
+  const alphaPost = await waitUntilSuccess(
+    () => getPost(alpha, postRes.post_view.post.id),
+    s => s.post_view.creator_banned,
+  );
+  expect(alphaPost.post_view.post.removed).toBe(false);
+  expect(alphaPost.post_view.creator_banned).toBe(true);
+  expect(Date.parse(alphaPost.post_view.creator_ban_expires_at ?? "")).toBe(
+    banExpiresAt * 1000,
+  );
+
+  // User should not be shown to be banned from alpha
+  const alphaPerson = (await getMyUser(alphaUserHttp).then(expectSuccess))
+    .local_user_view;
+  expect(alphaPerson.banned).toBe(false);
+
+  // post to beta community is rejected while the ban lasts
   await jestLemmyError(
     () =>
       createPost(alphaUserHttp, betaCommunity!.community.id).then(
@@ -1251,15 +1326,17 @@ test("Warn about a post", async () => {
   expect(betaWarning.post_view.post.ap_id).toBe(alphaPost.post_view.post.ap_id);
 
   // Warning was federated to user instance
-  const notifsRes = await waitUntilSuccess(
-    () => listNotifications(alpha, "mod_action"),
-    r => r.items.length > 0,
-  );
-  const warningNotification = notifsRes.items.find(
-    r =>
-      r.data.type_ == "mod_action" &&
-      r.data.modlog.kind == "mod_warn_post" &&
-      r.data.target_post?.ap_id === alphaPost.post_view.post.ap_id,
+  const warningNotification = await waitUntil(
+    async () =>
+      (
+        await listNotifications(alpha, "mod_action").then(expectSuccess)
+      ).items.find(
+        r =>
+          r.data.type_ == "mod_action" &&
+          r.data.modlog.kind == "mod_warn_post" &&
+          r.data.target_post?.ap_id === alphaPost.post_view.post.ap_id,
+      ),
+    w => !!w,
   );
   if (!warningNotification) throw Error("Modlog entry for warning not found");
 

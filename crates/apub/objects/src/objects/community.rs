@@ -168,7 +168,17 @@ impl Object for ApubCommunity {
     verify_domains_match(expected_domain, group.id.inner())?;
     verify_domains_match(group.id.inner(), &group.outbox)?;
     verify_domains_match(group.id.inner(), &group.inbox)?;
+    verify_domains_match(group.id.inner(), &group.public_key.owner)?;
     verify_domains_match_opt(group.id.inner(), &group.followers)?;
+    verify_domains_match_opt(group.id.inner(), &group.featured)?;
+    verify_domains_match_opt(
+      group.id.inner(),
+      &group
+        .attributed_to
+        .clone()
+        .and_then(AttributedTo::url)
+        .map(Into::into),
+    )?;
     verify_domains_match_opt(group.id.inner(), &group.featured)?;
 
     // Doesnt call verify_is_remote_object() because the community might be edited by a
