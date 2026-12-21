@@ -98,15 +98,17 @@ pub(super) fn convert_header<'a>(
 }
 
 /// When adding a new avatar, banner or similar image, delete the old one.
-pub(super) async fn delete_old_image(
-  old_image: &Option<DbUrl>,
-  context: &Data<LemmyContext>,
-) -> LemmyResult<()> {
+pub(super) async fn delete_old_image(old_image: &Option<DbUrl>, context: &Data<LemmyContext>) {
   if let Some(old_image) = old_image {
-    let alias = old_image.as_str().split('/').next_back().ok_or(NotFound)?;
-    delete_image_alias(alias, context).await?;
+    let alias = old_image
+      .as_str()
+      .split('/')
+      .next_back()
+      .unwrap_or_default();
+    // Errors are ignored to allow new upload in case the pict-rs image is not found
+    // (e.g. deleted via /api/v4/account/media or pictrs wiped)
+    delete_image_alias(alias, context).await.ok();
   }
-  Ok(())
 }
 
 /// Only allow deleting or replacing images which were uploaded for this community.
