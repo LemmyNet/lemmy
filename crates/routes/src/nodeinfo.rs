@@ -1,7 +1,6 @@
 use actix_web::{Error, HttpResponse, Result, web};
-use lemmy_api_utils::{context::LemmyContext, utils::check_private_instance};
+use lemmy_api_utils::context::LemmyContext;
 use lemmy_db_schema_file::enums::RegistrationMode;
-use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_site::SiteView;
 use lemmy_utils::{
   VERSION,
@@ -43,12 +42,8 @@ async fn node_info_well_known(context: web::Data<LemmyContext>) -> LemmyResult<H
   Ok(HttpResponse::Ok().json(node_info))
 }
 
-async fn node_info(
-  local_user_view: Option<LocalUserView>,
-  context: web::Data<LemmyContext>,
-) -> Result<HttpResponse, Error> {
+async fn node_info(context: web::Data<LemmyContext>) -> Result<HttpResponse, Error> {
   let site_view = SiteView::read_local(&mut context.pool()).await?;
-  check_private_instance(&local_user_view, &site_view.local_site)?;
 
   // Since there are 3 registration options,
   // we need to set open_registrations as true if RegistrationMode is not Closed.

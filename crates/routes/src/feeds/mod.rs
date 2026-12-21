@@ -182,8 +182,6 @@ async fn get_feed_user(
   name: web::Path<String>,
   context: web::Data<LemmyContext>,
 ) -> Result<HttpResponse, Error> {
-  // Check this before resolving the name, so that the response doesnt reveal
-  // whether the user exists on a private instance
   let site_view = SiteView::read_local(&mut context.pool()).await?;
   check_private_instance(&None, &site_view.local_site)?;
 
@@ -238,8 +236,6 @@ async fn get_feed_community(
   name: web::Path<String>,
   context: web::Data<LemmyContext>,
 ) -> Result<HttpResponse, Error> {
-  // Check this before resolving the name, so that the response doesnt reveal
-  // whether the community exists on a private instance
   let site_view = SiteView::read_local(&mut context.pool()).await?;
   check_private_instance(&None, &site_view.local_site)?;
 
@@ -284,8 +280,6 @@ async fn get_feed_multi_community(
   name: web::Path<String>,
   context: web::Data<LemmyContext>,
 ) -> Result<HttpResponse, Error> {
-  // Check this before resolving the name, so that the response doesnt reveal
-  // whether the multi-community exists on a private instance
   let site_view = SiteView::read_local(&mut context.pool()).await?;
   check_private_instance(&None, &site_view.local_site)?;
 
