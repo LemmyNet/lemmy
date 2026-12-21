@@ -29,7 +29,7 @@ pub async fn delete_community(
   check_community_mod_action(&local_user_view, community_id, true, &mut context.pool()).await?;
 
   // Make sure deleter is the top mod
-  is_top_mod(&local_user_view, &community_mods)?;
+  is_top_mod(&local_user_view.person, &community_mods)?;
 
   // Do the delete
   let community_id = data.community_id;
