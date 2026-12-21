@@ -57,7 +57,7 @@ pub fn creator_community_instance_actions_join() -> _ {
       .field(instance_actions::person_id)
       .eq(person::id)
       .and(
-        creator_home_instance_actions
+        creator_community_instance_actions
           .field(instance_actions::instance_id)
           .eq(community::instance_id),
       ),
