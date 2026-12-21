@@ -4,6 +4,7 @@ use crate::{
     check_is_mod_or_admin,
     functions::{
       append_attachments_to_content,
+      apub_timestamp_or_now,
       check_apub_id_valid_with_strictness,
       context_url,
       generate_to,
@@ -231,7 +232,7 @@ impl Object for ApubComment {
     };
     form = plugin_hook_before("federated_comment_before_receive", form).await?;
     let parent_comment_path = parent_comment.map(|t| t.0.path);
-    let timestamp: DateTime<Utc> = note.updated.or(note.published).unwrap_or_else(Utc::now);
+    let timestamp: DateTime<Utc> = apub_timestamp_or_now(note.published, note.updated);
     let comment = Comment::upsert_apub(
       &mut context.pool(),
       Some(timestamp),

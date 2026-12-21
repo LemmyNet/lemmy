@@ -15,7 +15,7 @@ use lemmy_api_utils::{context::LemmyContext, utils::check_community_deleted_remo
 use lemmy_apub_objects::{
   objects::{community::ApubCommunity, multi_community::ApubMultiCommunity, person::ApubPerson},
   utils::{
-    functions::{generate_to, verify_mod_action, verify_visibility},
+    functions::{generate_to, verify_mod_action_strict, verify_visibility},
     protocol::InCommunity,
   },
 };
@@ -101,11 +101,7 @@ impl Activity for Update {
       Either::Left(c) => {
         let community = self.community(context).await?;
         verify_visibility(&self.to, &self.cc, &community)?;
-        let object_id = self
-          .object
-          .as_ref()
-          .either(|l| l.id.inner(), |r| r.id.inner());
-        verify_mod_action(&self.actor, object_id, &community, context).await?;
+        verify_mod_action_strict(&self.actor, &community, context).await?;
         check_community_deleted_removed(&community)?;
         ApubCommunity::verify(c, &community.ap_id.clone().into(), context).await?;
       }
@@ -122,7 +118,11 @@ impl Activity for Update {
       Either::Left(c) => {
         let old_community = self.community(context).await?;
 
-        let community = ApubCommunity::from_json(c.clone(), context).await?;
+        // Never allow public key changes via Update activity, only fetched from origin instance.
+        let mut c = c.clone();
+        c.public_key = None;
+
+        let community = ApubCommunity::from_json(c, context).await?;
 
         if old_community.visibility != community.visibility {
           let actor = self.actor.dereference(context).await?;
