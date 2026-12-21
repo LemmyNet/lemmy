@@ -8,7 +8,7 @@ use activitypub_federation::{
   config::Data,
   kinds::{activity::UpdateType, public},
   protocol::verification::verify_urls_match,
-  traits::{Activity, Object},
+  traits::{Activity, Actor, Object},
 };
 use either::Either;
 use lemmy_api_utils::{context::LemmyContext, utils::check_community_deleted_removed};
@@ -19,12 +19,15 @@ use lemmy_apub_objects::{
     protocol::InCommunity,
   },
 };
-use lemmy_db_schema::source::{
-  activity::ActivitySendTargets,
-  community::Community,
-  modlog::{Modlog, ModlogInsertForm},
-  multi_community::MultiCommunity,
-  person::Person,
+use lemmy_db_schema::{
+  source::{
+    activity::ActivitySendTargets,
+    community::Community,
+    modlog::{Modlog, ModlogInsertForm},
+    multi_community::MultiCommunity,
+    person::Person,
+  },
+  traits::ApubActor,
 };
 use lemmy_utils::error::{LemmyError, LemmyResult};
 use url::Url;
@@ -119,7 +122,7 @@ impl Activity for Update {
         let old_community = self.community(context).await?;
 
         // Never allow public key changes via Update activity, only fetched from origin instance.
-        c.public_key = None;
+        c.public_key = Some(old_community.public_key());
 
         let community = ApubCommunity::from_json(c, context).await?;
 
@@ -130,8 +133,14 @@ impl Activity for Update {
         }
       }
       Either::Right(mut m) => {
+        let old_multi =
+          MultiCommunity::read_from_apub_id(&mut context.pool(), &m.id.inner().clone().into())
+            .await?;
+
         // Never allow public key changes via Update activity, only fetched from origin instance.
-        m.public_key = None;
+        if let Some(old_multi) = old_multi {
+          m.public_key = Some(ApubMultiCommunity::from(old_multi).public_key());
+        }
 
         ApubMultiCommunity::from_json(m, context).await?;
       }
