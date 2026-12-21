@@ -45,3 +45,5 @@ CREATE UNIQUE INDEX idx_notification_modlog_recipient ON notification (modlog_id
 WHERE
     modlog_id IS NOT NULL;
 
+ANALYZE notification;
+

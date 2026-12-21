@@ -2,6 +2,11 @@ use crate::objects::UserOrCommunity;
 use activitypub_federation::{fetch::object_id::ObjectId, kinds::link::MentionType};
 use lemmy_db_schema::source::community_tag::{CommunityTag, CommunityTagInsertForm};
 use lemmy_db_schema_file::{enums::TagColor, newtypes::CommunityId};
+use lemmy_utils::utils::validation::{
+  TAG_NAME_MAX_LENGTH,
+  TAG_SUMMARY_MAX_LENGTH,
+  truncate_for_db,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
@@ -91,9 +96,15 @@ impl ApubCommunityTag {
   pub fn to_insert_form(&self, community_id: CommunityId) -> CommunityTagInsertForm {
     CommunityTagInsertForm {
       ap_id: self.id.clone().into(),
-      name: self.preferred_username.clone(),
-      display_name: self.name.clone(),
-      summary: self.content.clone(),
+      name: truncate_for_db(&self.preferred_username, TAG_NAME_MAX_LENGTH),
+      display_name: self
+        .name
+        .as_deref()
+        .map(|n| truncate_for_db(n, TAG_NAME_MAX_LENGTH)),
+      summary: self
+        .content
+        .as_deref()
+        .map(|c| truncate_for_db(c, TAG_SUMMARY_MAX_LENGTH)),
       community_id,
       deleted: Some(false),
       color: self.color,

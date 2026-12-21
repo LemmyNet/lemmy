@@ -39,3 +39,6 @@ ALTER TABLE person
 ALTER TABLE person
     DROP COLUMN ban_expires;
 
+ANALYZE mod_ban,
+instance_actions;
+

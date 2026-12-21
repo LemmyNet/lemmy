@@ -534,3 +534,8 @@ WHERE
 -- reindex
 REINDEX TABLE local_user;
 
+ANALYZE comment,
+post,
+community,
+person;
+

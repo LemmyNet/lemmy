@@ -20,7 +20,11 @@ use serde_with::skip_serializing_none;
 #[cfg_attr(feature = "ts-rs", ts(optional_fields, export))]
 /// List reports.
 pub struct ListReports {
-  /// Only shows the unresolved reports
+  /// Only shows reports that still need a local review.
+  ///
+  /// A remote resolve leaves the report here when the reporter or the reported item's creator is
+  /// a local person. A community report has no item creator, so only a local reporter keeps it.
+  /// Other remote resolves leave this list. Federation does not write `resolved_locally`.
   pub unresolved_only: Option<bool>,
   /// Filter the type of report.
   pub type_: Option<ReportType>,

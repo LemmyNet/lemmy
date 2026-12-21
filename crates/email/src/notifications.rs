@@ -41,17 +41,14 @@ fn should_send_email(
   send_notifications_to_email: bool,
   data: &NotificationEmailData,
 ) -> bool {
-  if !send_notifications_to_email {
-    return false;
-  }
-  if let NotificationEmailData::ModAction {
-    kind: ModlogKind::AdminBan,
-    ..
-  } = data
-  {
-    return true;
-  }
-  !banned
+  let is_ban_type = matches!(
+    data,
+    NotificationEmailData::ModAction {
+      kind: ModlogKind::AdminBan,
+      ..
+    }
+  );
+  send_notifications_to_email && (!banned || is_ban_type)
 }
 
 pub fn send_notification_email(

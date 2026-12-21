@@ -35,7 +35,11 @@ use lemmy_db_views_site::SiteView;
 use lemmy_diesel_utils::{sensitive::SensitiveString, traits::Crud};
 use lemmy_utils::{
   error::{LemmyError, LemmyResult, UntranslatedError},
-  utils::{markdown::markdown_to_html, slurs::remove_slurs},
+  utils::{
+    markdown::markdown_to_html,
+    slurs::remove_slurs,
+    validation::{SITE_NAME_MAX_LENGTH, SITE_SUMMARY_MAX_LENGTH, truncate_for_db},
+  },
 };
 use std::ops::Deref;
 use tracing::debug;
@@ -140,12 +144,16 @@ impl Object for ApubSite {
     let sidebar =
       process_markdown_opt(&sidebar, &slur_regex, &url_blocklist, &local_site, context).await?;
     let sidebar = markdown_rewrite_remote_links_opt(sidebar, context).await;
-    let summary = apub.description.map(|s| remove_slurs(&s, &slur_regex));
+    let summary = apub
+      .description
+      .map(|s| remove_slurs(&s, &slur_regex))
+      .map(|s| truncate_for_db(&s, SITE_SUMMARY_MAX_LENGTH));
+    let name = truncate_for_db(&apub.name, SITE_NAME_MAX_LENGTH);
     let icon = proxy_image_link_opt_apub(apub.icon.map(|i| i.url), &local_site, context).await?;
     let banner = proxy_image_link_opt_apub(apub.image.map(|i| i.url), &local_site, context).await?;
 
     let site_form = SiteUpsertForm {
-      name: apub.name.clone(),
+      name,
       sidebar: Some(sidebar),
       published_at: apub.published,
       updated_at: Some(apub.updated),

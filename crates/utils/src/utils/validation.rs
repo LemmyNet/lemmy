@@ -20,9 +20,11 @@ const POST_BODY_MAX_LENGTH: usize = 50000;
 const BIO_MAX_LENGTH: usize = 1000;
 const URL_MAX_LENGTH: usize = 2000;
 const ALT_TEXT_MAX_LENGTH: usize = 1500;
-const SITE_NAME_MAX_LENGTH: usize = 20;
+pub const SITE_NAME_MAX_LENGTH: usize = 20;
 const SITE_NAME_MIN_LENGTH: usize = 1;
 pub const SITE_SUMMARY_MAX_LENGTH: usize = 150;
+pub const TAG_NAME_MAX_LENGTH: usize = 255;
+pub const TAG_SUMMARY_MAX_LENGTH: usize = 150;
 const BLOCKING_KEYWORD_MIN_LENGTH: usize = 3;
 const BLOCKING_KEYWORD_MAX_LENGTH: usize = 50;
 const ACTOR_NAME_MIN_LENGTH: usize = 2;
@@ -30,6 +32,7 @@ const ACTOR_NAME_MAX_LENGTH: usize = 20;
 const DISPLAY_NAME_MIN_LENGTH: usize = 2;
 pub const DISPLAY_NAME_MAX_LENGTH: usize = 50;
 const POST_TITLE_MAX_LENGTH: usize = 200;
+pub const INSTANCE_SOFTWARE_MAX_LENGTH: usize = 255;
 
 fn has_newline(name: &str) -> bool {
   name.contains('\n')

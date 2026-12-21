@@ -46,3 +46,5 @@ UPDATE
 SET
     federation_signed_fetch = TRUE;
 
+ANALYZE community_follower;
+
