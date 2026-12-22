@@ -429,16 +429,23 @@ async fn test_get_report_community_instance_ban() -> LemmyResult<()> {
 
   let post_form = PostInsertForm::new("gri post".into(), reporter.person.id, community.id);
   let post = Post::create(pool, &post_form).await?;
-  let report = PostReport::report(
+  let report_form = |violates_instance_rules| PostReportForm {
+    creator_id: reporter.person.id,
+    post_id: post.id,
+    original_post_name: post.name.clone(),
+    original_post_url: None,
+    original_post_body: None,
+    reason: "gri reason".into(),
+    violates_instance_rules,
+  };
+  let report = PostReport::report(pool, &report_form(false)).await?;
+  // Admins only count fresh reports about instance rules, so each of them counts one report
+  // before the ban
+  PostReport::report(
     pool,
     &PostReportForm {
-      creator_id: reporter.person.id,
-      post_id: post.id,
-      original_post_name: post.name.clone(),
-      original_post_url: None,
-      original_post_body: None,
-      reason: "gri reason".into(),
-      violates_instance_rules: false,
+      creator_id: admin.person.id,
+      ..report_form(true)
     },
   )
   .await?;
@@ -463,6 +470,10 @@ async fn test_get_report_community_instance_ban() -> LemmyResult<()> {
   assert_eq!(Ok(()), get(admin.clone()).await?);
 
   for u in [&moderator, &admin] {
+    assert_eq!(
+      1,
+      ReportCombinedViewInternal::get_report_count(pool, u).await?
+    );
     InstanceActions::ban(pool, &InstanceBanForm::new(u.person.id, remote.id, None)).await?;
     let u = LocalUserView::read_person(pool, u.person.id).await?;
     // Not banned on the home instance, so the site ban check doesn't apply
