@@ -26,13 +26,3 @@ lemmy_api_crud = { workspace = true }
 lemmy_utils = { workspace = true }
 lemmy_routes = { workspace = true }
 actix-web = { workspace = true }
-
-[dev-dependencies]
-activitypub_federation = { workspace = true }
-lemmy_api_utils = { workspace = true, features = ["full"] }
-lemmy_db_schema = { workspace = true, features = ["full"] }
-lemmy_diesel_utils = { workspace = true }
-pretty_assertions = { workspace = true }
-serde_json = { workspace = true }
-serial_test = { workspace = true }
-tokio = { workspace = true }
