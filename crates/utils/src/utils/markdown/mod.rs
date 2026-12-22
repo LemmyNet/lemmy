@@ -79,6 +79,11 @@ mod tests {
         "<p><a href=\"/u/garda@lemmy-alpha\" rel=\"nofollow\" class=\"u-url mention\">@garda@lemmy-alpha</a></p>\n",
       ),
       (
+        "user identifier followed by punctuation",
+        "Thanks @garda@lemmy-alpha. (and !test@lemmy-alpha:8540)",
+        "<p>Thanks <a href=\"/u/garda@lemmy-alpha\" rel=\"nofollow\" class=\"u-url mention\">@garda@lemmy-alpha</a>. (and <a href=\"/c/test@lemmy-alpha:8540\" rel=\"nofollow\" class=\"u-url mention\">!test@lemmy-alpha:8540</a>)</p>\n",
+      ),
+      (
         "headings",
         "# h1\n## h2\n### h3\n#### h4\n##### h5\n###### h6",
         "<h1>h1</h1>\n<h2>h2</h2>\n<h3>h3</h3>\n<h4>h4</h4>\n<h5>h5</h5>\n<h6>h6</h6>\n",
