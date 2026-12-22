@@ -40,8 +40,10 @@ use lemmy_db_schema_file::newtypes::{
 };
 use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_report_combined::{
+  ReportCombinedView,
   ReportCombinedViewInternal,
   api::{GetCommentReport, GetCommunityReport, GetPostReport, GetPrivateMessageReport},
+  impls::ReportCombinedQuery,
 };
 use lemmy_diesel_utils::{connection::DbPool, traits::Crud};
 use lemmy_utils::error::{LemmyErrorType, LemmyResult};
@@ -474,5 +476,73 @@ async fn test_get_report_community_instance_ban() -> LemmyResult<()> {
 
   Instance::delete(pool, remote.id).await?;
   Instance::delete(pool, home.id).await?;
+  Ok(())
+}
+
+/// Being the reporter or the reported user doesn't take away access a moderator or admin has
+/// anyway: they read the report like in the report list.
+#[tokio::test]
+#[serial]
+async fn test_get_report_mod_as_reporter_or_reported() -> LemmyResult<()> {
+  let context = LemmyContext::init_test_context().await;
+  let context = Data::new((*context).clone());
+  let pool = &mut context.pool();
+
+  let instance = Instance::read_or_create(pool, "get-report-self.tld").await?;
+  let admin = create_user(pool, &instance, "grs_admin", true).await?;
+  let mod_reporter = create_user(pool, &instance, "grs_mod_reporter", false).await?;
+  let mod_reported = create_user(pool, &instance, "grs_mod_reported", false).await?;
+  let community = create_community(pool, &instance, "grs_community").await?;
+  make_mod(pool, &community, &mod_reporter).await?;
+  make_mod(pool, &community, &mod_reported).await?;
+
+  let post_form = PostInsertForm::new("grs post".into(), mod_reported.person.id, community.id);
+  let post = Post::create(pool, &post_form).await?;
+  let report_form = |creator_id| PostReportForm {
+    creator_id,
+    post_id: post.id,
+    original_post_name: post.name.clone(),
+    original_post_url: None,
+    original_post_body: None,
+    reason: "grs reason".into(),
+    violates_instance_rules: false,
+  };
+  // Filed by a mod of the community about another mod's post, and by an admin
+  let by_mod = PostReport::report(pool, &report_form(mod_reporter.person.id)).await?;
+  let by_admin = PostReport::report(pool, &report_form(admin.person.id)).await?;
+
+  for u in [&mod_reporter, &mod_reported, &admin] {
+    // Admins see community rule violations in the list with this flag, the single read always
+    // sets it
+    let query = ReportCombinedQuery {
+      show_community_rule_violations: Some(true),
+      ..Default::default()
+    };
+    let mut listed: Vec<PostReportId> = query
+      .list(pool, u)
+      .await?
+      .iter()
+      .filter_map(|r| match r {
+        ReportCombinedView::Post(v) => Some(v.post_report.id),
+        _ => None,
+      })
+      .collect();
+    listed.sort_by_key(|id| id.0);
+    let mut expected = vec![by_mod.id, by_admin.id];
+    expected.sort_by_key(|id| id.0);
+    assert_eq!(expected, listed);
+
+    for report_id in [by_mod.id, by_admin.id] {
+      let res = get_post_report(
+        Query(GetPostReport { report_id }),
+        context.clone(),
+        u.clone(),
+      )
+      .await?;
+      assert_eq!(report_id, res.post_report_view.post_report.id);
+    }
+  }
+
+  Instance::delete(pool, instance.id).await?;
   Ok(())
 }
