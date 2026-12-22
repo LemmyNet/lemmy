@@ -407,3 +407,72 @@ async fn test_get_report_access() -> LemmyResult<()> {
   Instance::delete(pool, instance.id).await?;
   Ok(())
 }
+
+/// A ban by the instance of a federated community hides its reports, even though the user is
+/// still a moderator there and not banned on their home instance.
+#[tokio::test]
+#[serial]
+async fn test_get_report_community_instance_ban() -> LemmyResult<()> {
+  let context = LemmyContext::init_test_context().await;
+  let context = Data::new((*context).clone());
+  let pool = &mut context.pool();
+
+  let home = Instance::read_or_create(pool, "get-report-home.tld").await?;
+  let remote = Instance::read_or_create(pool, "get-report-remote.tld").await?;
+  let admin = create_user(pool, &home, "gri_admin", true).await?;
+  let moderator = create_user(pool, &home, "gri_mod", false).await?;
+  let reporter = create_user(pool, &home, "gri_reporter", false).await?;
+  let community = create_community(pool, &remote, "gri_community").await?;
+  make_mod(pool, &community, &moderator).await?;
+
+  let post_form = PostInsertForm::new("gri post".into(), reporter.person.id, community.id);
+  let post = Post::create(pool, &post_form).await?;
+  let report = PostReport::report(
+    pool,
+    &PostReportForm {
+      creator_id: reporter.person.id,
+      post_id: post.id,
+      original_post_name: post.name.clone(),
+      original_post_url: None,
+      original_post_body: None,
+      reason: "gri reason".into(),
+      violates_instance_rules: false,
+    },
+  )
+  .await?;
+
+  let get = |user: LocalUserView| {
+    let context = context.clone();
+    async move {
+      let user = LocalUserView::read_person(&mut context.pool(), user.person.id).await?;
+      LemmyResult::Ok(error_type(
+        get_post_report(
+          Query(GetPostReport {
+            report_id: report.id,
+          }),
+          context,
+          user,
+        )
+        .await,
+      ))
+    }
+  };
+  assert_eq!(Ok(()), get(moderator.clone()).await?);
+  assert_eq!(Ok(()), get(admin.clone()).await?);
+
+  for u in [&moderator, &admin] {
+    InstanceActions::ban(pool, &InstanceBanForm::new(u.person.id, remote.id, None)).await?;
+    let u = LocalUserView::read_person(pool, u.person.id).await?;
+    // Not banned on the home instance, so the site ban check doesn't apply
+    assert!(!u.banned);
+    assert_eq!(Err(LemmyErrorType::NotFound), get(u.clone()).await?);
+    assert_eq!(
+      0,
+      ReportCombinedViewInternal::get_report_count(pool, &u).await?
+    );
+  }
+
+  Instance::delete(pool, remote.id).await?;
+  Instance::delete(pool, home.id).await?;
+  Ok(())
+}

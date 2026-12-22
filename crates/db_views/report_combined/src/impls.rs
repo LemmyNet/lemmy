@@ -11,6 +11,7 @@ use chrono::{DateTime, Days, Utc};
 use diesel::{
   BoolExpressionMethods,
   ExpressionMethods,
+  JoinOnDsl,
   PgExpressionMethods,
   QueryDsl,
   SelectableHelper,
@@ -29,6 +30,7 @@ use lemmy_db_schema::{
   utils::limit_fetch,
 };
 use lemmy_db_schema_file::{
+  PersonId,
   aliases,
   newtypes::{
     CommentReportId,
@@ -38,7 +40,15 @@ use lemmy_db_schema_file::{
     PostReportId,
     PrivateMessageReportId,
   },
-  schema::{comment_report, community_actions, person, post_report, report_combined},
+  schema::{
+    comment_report,
+    community,
+    community_actions,
+    instance_actions,
+    person,
+    post_report,
+    report_combined,
+  },
 };
 use lemmy_db_views_report_combined_sql::report_combined_joins;
 use lemmy_diesel_utils::{
@@ -137,6 +147,7 @@ impl ReportCombinedViewInternal {
     let conn = &mut get_conn(pool).await?;
 
     let mut query = report_combined_joins(user.person.id, user.person.instance_id)
+      .left_join(my_community_instance_actions_join(user.person.id))
       .filter(filter_needs_local_review())
       .filter(filter_not_banned_from_community())
       .select(count(report_combined::id))
@@ -226,6 +237,7 @@ impl ReportCombinedQuery {
     let limit = limit_fetch(self.limit, None)?;
 
     let mut query = report_combined_joins(user.person.id, user.person.instance_id)
+      .left_join(my_community_instance_actions_join(user.person.id))
       .select(ReportCombinedViewInternal::as_select())
       .limit(limit)
       .into_boxed();
@@ -359,11 +371,24 @@ fn filter_admin_reports(interval: DateTime<Utc>) -> _ {
     .or(community_actions::became_moderator_at.is_not_null())
 }
 
-/// Nobody sees the reports of a community they are banned from, not even admins. A community ban
-/// keeps the moderator role, so this is checked separately.
+/// The user's own ban on the instance of the report's community, if any.
+#[diesel::dsl::auto_type(no_type_alias)]
+fn my_community_instance_actions_join(my_person_id: PersonId) -> _ {
+  instance_actions::table.on(
+    instance_actions::person_id
+      .eq(my_person_id)
+      .and(instance_actions::instance_id.eq(community::instance_id)),
+  )
+}
+
+/// Nobody sees the reports of a community they are banned from, not even admins, the same for a
+/// ban by the community's instance (as in `check_community_mod_action`). A ban keeps the moderator
+/// role, so this is checked separately.
 #[diesel::dsl::auto_type]
 fn filter_not_banned_from_community() -> _ {
-  community_actions::received_ban_at.is_null()
+  community_actions::received_ban_at
+    .is_null()
+    .and(instance_actions::received_ban_at.is_null())
 }
 
 /// Filter reports which are only for admins (either post/comment report with
