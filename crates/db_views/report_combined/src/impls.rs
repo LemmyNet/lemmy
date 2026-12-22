@@ -138,6 +138,7 @@ impl ReportCombinedViewInternal {
 
     let mut query = report_combined_joins(user.person.id, user.person.instance_id)
       .filter(filter_needs_local_review())
+      .filter(filter_not_banned_from_community())
       .select(count(report_combined::id))
       .into_boxed();
 
@@ -191,8 +192,19 @@ impl PaginationCursorConversion for ReportCombinedView {
   }
 }
 
+/// A single report of any type, see [`ReportCombinedQuery::read`]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportIdFilter {
+  Post(PostReportId),
+  Comment(CommentReportId),
+  Community(CommunityReportId),
+  PrivateMessage(PrivateMessageReportId),
+}
+
 #[derive(Default)]
 pub struct ReportCombinedQuery {
+  /// Only return this report, if the user may see it
+  pub report_id: Option<ReportIdFilter>,
   pub type_: Option<ReportType>,
   pub post_id: Option<PostId>,
   pub community_id: Option<CommunityId>,
@@ -221,6 +233,19 @@ impl ReportCombinedQuery {
     if let Some(community_id) = self.community_id {
       query = query.filter(report_combined::community_id.eq(community_id));
     }
+
+    if let Some(report_id) = self.report_id {
+      query = match report_id {
+        ReportIdFilter::Post(id) => query.filter(report_combined::post_report_id.eq(id)),
+        ReportIdFilter::Comment(id) => query.filter(report_combined::comment_report_id.eq(id)),
+        ReportIdFilter::Community(id) => query.filter(report_combined::community_report_id.eq(id)),
+        ReportIdFilter::PrivateMessage(id) => {
+          query.filter(report_combined::private_message_report_id.eq(id))
+        }
+      };
+    }
+
+    query = query.filter(filter_not_banned_from_community());
 
     if user.local_user.admin {
       let show_community_rule_violations = self.show_community_rule_violations.unwrap_or_default();
@@ -288,6 +313,28 @@ impl ReportCombinedQuery {
 
     paginate_response(out, limit, self.page_cursor)
   }
+
+  /// Reads a single report through [`Self::list`], so it has exactly the same visibility rules.
+  /// Admins see every report, as with `show_community_rule_violations`. A report the user may not
+  /// see gives the same error as one that doesn't exist.
+  pub async fn read(
+    pool: &mut DbPool<'_>,
+    user: &LocalUserView,
+    report_id: ReportIdFilter,
+  ) -> LemmyResult<ReportCombinedView> {
+    ReportCombinedQuery {
+      report_id: Some(report_id),
+      show_community_rule_violations: Some(true),
+      limit: Some(1),
+      ..Default::default()
+    }
+    .list(pool, user)
+    .await?
+    .items
+    .into_iter()
+    .next()
+    .ok_or(LemmyErrorType::NotFound.into())
+  }
 }
 
 /// Mods can only see reports for posts/comments inside of communities where they are moderator,
@@ -310,6 +357,13 @@ fn filter_admin_reports(interval: DateTime<Utc>) -> _ {
     .or(report_combined::published_at.lt(interval))
     // Also show community reports where the admin is a community mod
     .or(community_actions::became_moderator_at.is_not_null())
+}
+
+/// Nobody sees the reports of a community they are banned from, not even admins. A community ban
+/// keeps the moderator role, so this is checked separately.
+#[diesel::dsl::auto_type]
+fn filter_not_banned_from_community() -> _ {
+  community_actions::received_ban_at.is_null()
 }
 
 /// Filter reports which are only for admins (either post/comment report with
