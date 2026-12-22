@@ -2,16 +2,12 @@ use actix_web::web::{Data, Json, Query};
 use lemmy_api_utils::{context::LemmyContext, utils::check_community_mod_of_any_or_admin_action};
 use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_report_combined::{
-  ReportCombinedView,
+  ReportCombinedViewInternal,
   api::{GetPrivateMessageReport, PrivateMessageReportResponse},
-  impls::{ReportCombinedQuery, ReportIdFilter},
 };
-use lemmy_utils::error::{LemmyErrorType, LemmyResult};
+use lemmy_utils::error::LemmyResult;
 
 /// Gets a single private message report, for admins only.
-///
-/// Uses the same check and the same query as `list_reports`, filtered to this id. A report the
-/// user may not see gives the same error as one that doesn't exist.
 pub async fn get_pm_report(
   Query(data): Query<GetPrivateMessageReport>,
   context: Data<LemmyContext>,
@@ -19,15 +15,13 @@ pub async fn get_pm_report(
 ) -> LemmyResult<Json<PrivateMessageReportResponse>> {
   check_community_mod_of_any_or_admin_action(&local_user_view, &mut context.pool()).await?;
 
-  let report = ReportCombinedQuery::read(
-    &mut context.pool(),
-    &local_user_view,
-    ReportIdFilter::PrivateMessage(data.report_id),
-  )
-  .await?;
-  let ReportCombinedView::PrivateMessage(private_message_report_view) = report else {
-    return Err(LemmyErrorType::NotFound.into());
-  };
+  let private_message_report_view =
+    ReportCombinedViewInternal::read_private_message_report_for_user(
+      &mut context.pool(),
+      &local_user_view,
+      data.report_id,
+    )
+    .await?;
 
   Ok(Json(PrivateMessageReportResponse {
     private_message_report_view,

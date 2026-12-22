@@ -2,16 +2,12 @@ use actix_web::web::{Data, Json, Query};
 use lemmy_api_utils::{context::LemmyContext, utils::check_community_mod_of_any_or_admin_action};
 use lemmy_db_views_local_user::LocalUserView;
 use lemmy_db_views_report_combined::{
-  ReportCombinedView,
+  ReportCombinedViewInternal,
   api::{CommunityReportResponse, GetCommunityReport},
-  impls::{ReportCombinedQuery, ReportIdFilter},
 };
-use lemmy_utils::error::{LemmyErrorType, LemmyResult};
+use lemmy_utils::error::LemmyResult;
 
 /// Gets a single community report, for admins only.
-///
-/// Uses the same check and the same query as `list_reports`, filtered to this id. A report the
-/// user may not see gives the same error as one that doesn't exist.
 pub async fn get_community_report(
   Query(data): Query<GetCommunityReport>,
   context: Data<LemmyContext>,
@@ -19,15 +15,12 @@ pub async fn get_community_report(
 ) -> LemmyResult<Json<CommunityReportResponse>> {
   check_community_mod_of_any_or_admin_action(&local_user_view, &mut context.pool()).await?;
 
-  let report = ReportCombinedQuery::read(
+  let community_report_view = ReportCombinedViewInternal::read_community_report_for_user(
     &mut context.pool(),
     &local_user_view,
-    ReportIdFilter::Community(data.report_id),
+    data.report_id,
   )
   .await?;
-  let ReportCombinedView::Community(community_report_view) = report else {
-    return Err(LemmyErrorType::NotFound.into());
-  };
 
   Ok(Json(CommunityReportResponse {
     community_report_view,

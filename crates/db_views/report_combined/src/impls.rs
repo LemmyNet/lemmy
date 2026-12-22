@@ -140,6 +140,84 @@ impl ReportCombinedViewInternal {
     Ok(pm)
   }
 
+  async fn read_visible(
+    pool: &mut DbPool<'_>,
+    user: &LocalUserView,
+    report_id: ReportIdFilter,
+  ) -> LemmyResult<ReportCombinedView> {
+    let conn = &mut get_conn(pool).await?;
+    let mut query = report_combined_joins(user.person.id, user.person.instance_id)
+      .left_join(my_community_instance_actions_join(user.person.id))
+      .filter(filter_not_banned_from_community())
+      .select(ReportCombinedViewInternal::as_select())
+      .into_boxed();
+
+    query = match report_id {
+      ReportIdFilter::Post(id) => query.filter(report_combined::post_report_id.eq(id)),
+      ReportIdFilter::Comment(id) => query.filter(report_combined::comment_report_id.eq(id)),
+      ReportIdFilter::Community(id) => query.filter(report_combined::community_report_id.eq(id)),
+      ReportIdFilter::PrivateMessage(id) => {
+        query.filter(report_combined::private_message_report_id.eq(id))
+      }
+    };
+
+    // Admins can see all reports, mods only the ones for their communities
+    if !user.local_user.admin {
+      query = query.filter(filter_mod_reports());
+    }
+
+    let res = query.first(conn).await?;
+    InternalToCombinedView::map_to_enum(res).ok_or(LemmyErrorType::NotFound.into())
+  }
+
+  /// Reads a post report, if the user is an admin or a mod of its community.
+  pub async fn read_post_report_for_user(
+    pool: &mut DbPool<'_>,
+    user: &LocalUserView,
+    report_id: PostReportId,
+  ) -> LemmyResult<PostReportView> {
+    match Self::read_visible(pool, user, ReportIdFilter::Post(report_id)).await? {
+      ReportCombinedView::Post(p) => Ok(p),
+      _ => Err(LemmyErrorType::NotFound.into()),
+    }
+  }
+
+  /// Reads a comment report, if the user is an admin or a mod of its community.
+  pub async fn read_comment_report_for_user(
+    pool: &mut DbPool<'_>,
+    user: &LocalUserView,
+    report_id: CommentReportId,
+  ) -> LemmyResult<CommentReportView> {
+    match Self::read_visible(pool, user, ReportIdFilter::Comment(report_id)).await? {
+      ReportCombinedView::Comment(c) => Ok(c),
+      _ => Err(LemmyErrorType::NotFound.into()),
+    }
+  }
+
+  /// Reads a community report, if the user is an admin.
+  pub async fn read_community_report_for_user(
+    pool: &mut DbPool<'_>,
+    user: &LocalUserView,
+    report_id: CommunityReportId,
+  ) -> LemmyResult<CommunityReportView> {
+    match Self::read_visible(pool, user, ReportIdFilter::Community(report_id)).await? {
+      ReportCombinedView::Community(c) => Ok(c),
+      _ => Err(LemmyErrorType::NotFound.into()),
+    }
+  }
+
+  /// Reads a private message report, if the user is an admin.
+  pub async fn read_private_message_report_for_user(
+    pool: &mut DbPool<'_>,
+    user: &LocalUserView,
+    report_id: PrivateMessageReportId,
+  ) -> LemmyResult<PrivateMessageReportView> {
+    match Self::read_visible(pool, user, ReportIdFilter::PrivateMessage(report_id)).await? {
+      ReportCombinedView::PrivateMessage(pm) => Ok(pm),
+      _ => Err(LemmyErrorType::NotFound.into()),
+    }
+  }
+
   /// returns the current unresolved report count for the communities you mod
   pub async fn get_report_count(pool: &mut DbPool<'_>, user: &LocalUserView) -> LemmyResult<i64> {
     use diesel::dsl::count;
@@ -203,9 +281,7 @@ impl PaginationCursorConversion for ReportCombinedView {
   }
 }
 
-/// A single report of any type, see [`ReportCombinedQuery::read`]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReportIdFilter {
+enum ReportIdFilter {
   Post(PostReportId),
   Comment(CommentReportId),
   Community(CommunityReportId),
@@ -214,8 +290,6 @@ pub enum ReportIdFilter {
 
 #[derive(Default)]
 pub struct ReportCombinedQuery {
-  /// Only return this report, if the user may see it
-  pub report_id: Option<ReportIdFilter>,
   pub type_: Option<ReportType>,
   pub post_id: Option<PostId>,
   pub community_id: Option<CommunityId>,
@@ -244,17 +318,6 @@ impl ReportCombinedQuery {
 
     if let Some(community_id) = self.community_id {
       query = query.filter(report_combined::community_id.eq(community_id));
-    }
-
-    if let Some(report_id) = self.report_id {
-      query = match report_id {
-        ReportIdFilter::Post(id) => query.filter(report_combined::post_report_id.eq(id)),
-        ReportIdFilter::Comment(id) => query.filter(report_combined::comment_report_id.eq(id)),
-        ReportIdFilter::Community(id) => query.filter(report_combined::community_report_id.eq(id)),
-        ReportIdFilter::PrivateMessage(id) => {
-          query.filter(report_combined::private_message_report_id.eq(id))
-        }
-      };
     }
 
     query = query.filter(filter_not_banned_from_community());
@@ -324,28 +387,6 @@ impl ReportCombinedQuery {
       .collect();
 
     paginate_response(out, limit, self.page_cursor)
-  }
-
-  /// Reads a single report through [`Self::list`], so it has exactly the same visibility rules.
-  /// Admins see every report, as with `show_community_rule_violations`. A report the user may not
-  /// see gives the same error as one that doesn't exist.
-  pub async fn read(
-    pool: &mut DbPool<'_>,
-    user: &LocalUserView,
-    report_id: ReportIdFilter,
-  ) -> LemmyResult<ReportCombinedView> {
-    ReportCombinedQuery {
-      report_id: Some(report_id),
-      show_community_rule_violations: Some(true),
-      limit: Some(1),
-      ..Default::default()
-    }
-    .list(pool, user)
-    .await?
-    .items
-    .into_iter()
-    .next()
-    .ok_or(LemmyErrorType::NotFound.into())
   }
 }
 

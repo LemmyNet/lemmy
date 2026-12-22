@@ -43,7 +43,6 @@ pub async fn list_reports(
     sort,
     page_cursor,
     limit,
-    report_id: None,
   }
   .list(&mut context.pool(), &local_user_view)
   .await?;
