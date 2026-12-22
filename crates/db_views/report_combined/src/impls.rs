@@ -11,6 +11,7 @@ use chrono::{DateTime, Days, Utc};
 use diesel::{
   BoolExpressionMethods,
   ExpressionMethods,
+  JoinOnDsl,
   PgExpressionMethods,
   QueryDsl,
   SelectableHelper,
@@ -29,6 +30,7 @@ use lemmy_db_schema::{
   utils::limit_fetch,
 };
 use lemmy_db_schema_file::{
+  PersonId,
   aliases,
   newtypes::{
     CommentReportId,
@@ -38,7 +40,15 @@ use lemmy_db_schema_file::{
     PostReportId,
     PrivateMessageReportId,
   },
-  schema::{comment_report, community_actions, person, post_report, report_combined},
+  schema::{
+    comment_report,
+    community,
+    community_actions,
+    instance_actions,
+    person,
+    post_report,
+    report_combined,
+  },
 };
 use lemmy_db_views_report_combined_sql::report_combined_joins;
 use lemmy_diesel_utils::{
@@ -130,6 +140,84 @@ impl ReportCombinedViewInternal {
     Ok(pm)
   }
 
+  async fn read_visible(
+    pool: &mut DbPool<'_>,
+    user: &LocalUserView,
+    report_id: ReportIdFilter,
+  ) -> LemmyResult<ReportCombinedView> {
+    let conn = &mut get_conn(pool).await?;
+    let mut query = report_combined_joins(user.person.id, user.person.instance_id)
+      .left_join(my_community_instance_actions_join(user.person.id))
+      .filter(filter_not_banned_from_community())
+      .select(ReportCombinedViewInternal::as_select())
+      .into_boxed();
+
+    query = match report_id {
+      ReportIdFilter::Post(id) => query.filter(report_combined::post_report_id.eq(id)),
+      ReportIdFilter::Comment(id) => query.filter(report_combined::comment_report_id.eq(id)),
+      ReportIdFilter::Community(id) => query.filter(report_combined::community_report_id.eq(id)),
+      ReportIdFilter::PrivateMessage(id) => {
+        query.filter(report_combined::private_message_report_id.eq(id))
+      }
+    };
+
+    // Admins can see all reports, mods only the ones for their communities
+    if !user.local_user.admin {
+      query = query.filter(filter_mod_reports());
+    }
+
+    let res = query.first(conn).await?;
+    InternalToCombinedView::map_to_enum(res).ok_or(LemmyErrorType::NotFound.into())
+  }
+
+  /// Reads a post report, if the user is an admin or a mod of its community.
+  pub async fn read_post_report_for_user(
+    pool: &mut DbPool<'_>,
+    user: &LocalUserView,
+    report_id: PostReportId,
+  ) -> LemmyResult<PostReportView> {
+    match Self::read_visible(pool, user, ReportIdFilter::Post(report_id)).await? {
+      ReportCombinedView::Post(p) => Ok(p),
+      _ => Err(LemmyErrorType::NotFound.into()),
+    }
+  }
+
+  /// Reads a comment report, if the user is an admin or a mod of its community.
+  pub async fn read_comment_report_for_user(
+    pool: &mut DbPool<'_>,
+    user: &LocalUserView,
+    report_id: CommentReportId,
+  ) -> LemmyResult<CommentReportView> {
+    match Self::read_visible(pool, user, ReportIdFilter::Comment(report_id)).await? {
+      ReportCombinedView::Comment(c) => Ok(c),
+      _ => Err(LemmyErrorType::NotFound.into()),
+    }
+  }
+
+  /// Reads a community report, if the user is an admin.
+  pub async fn read_community_report_for_user(
+    pool: &mut DbPool<'_>,
+    user: &LocalUserView,
+    report_id: CommunityReportId,
+  ) -> LemmyResult<CommunityReportView> {
+    match Self::read_visible(pool, user, ReportIdFilter::Community(report_id)).await? {
+      ReportCombinedView::Community(c) => Ok(c),
+      _ => Err(LemmyErrorType::NotFound.into()),
+    }
+  }
+
+  /// Reads a private message report, if the user is an admin.
+  pub async fn read_private_message_report_for_user(
+    pool: &mut DbPool<'_>,
+    user: &LocalUserView,
+    report_id: PrivateMessageReportId,
+  ) -> LemmyResult<PrivateMessageReportView> {
+    match Self::read_visible(pool, user, ReportIdFilter::PrivateMessage(report_id)).await? {
+      ReportCombinedView::PrivateMessage(pm) => Ok(pm),
+      _ => Err(LemmyErrorType::NotFound.into()),
+    }
+  }
+
   /// returns the current unresolved report count for the communities you mod
   pub async fn get_report_count(pool: &mut DbPool<'_>, user: &LocalUserView) -> LemmyResult<i64> {
     use diesel::dsl::count;
@@ -137,7 +225,9 @@ impl ReportCombinedViewInternal {
     let conn = &mut get_conn(pool).await?;
 
     let mut query = report_combined_joins(user.person.id, user.person.instance_id)
+      .left_join(my_community_instance_actions_join(user.person.id))
       .filter(filter_needs_local_review())
+      .filter(filter_not_banned_from_community())
       .select(count(report_combined::id))
       .into_boxed();
 
@@ -191,6 +281,13 @@ impl PaginationCursorConversion for ReportCombinedView {
   }
 }
 
+enum ReportIdFilter {
+  Post(PostReportId),
+  Comment(CommentReportId),
+  Community(CommunityReportId),
+  PrivateMessage(PrivateMessageReportId),
+}
+
 #[derive(Default)]
 pub struct ReportCombinedQuery {
   pub type_: Option<ReportType>,
@@ -214,6 +311,7 @@ impl ReportCombinedQuery {
     let limit = limit_fetch(self.limit, None)?;
 
     let mut query = report_combined_joins(user.person.id, user.person.instance_id)
+      .left_join(my_community_instance_actions_join(user.person.id))
       .select(ReportCombinedViewInternal::as_select())
       .limit(limit)
       .into_boxed();
@@ -221,6 +319,8 @@ impl ReportCombinedQuery {
     if let Some(community_id) = self.community_id {
       query = query.filter(report_combined::community_id.eq(community_id));
     }
+
+    query = query.filter(filter_not_banned_from_community());
 
     if user.local_user.admin {
       let show_community_rule_violations = self.show_community_rule_violations.unwrap_or_default();
@@ -310,6 +410,26 @@ fn filter_admin_reports(interval: DateTime<Utc>) -> _ {
     .or(report_combined::published_at.lt(interval))
     // Also show community reports where the admin is a community mod
     .or(community_actions::became_moderator_at.is_not_null())
+}
+
+/// The user's own ban on the instance of the report's community, if any.
+#[diesel::dsl::auto_type(no_type_alias)]
+fn my_community_instance_actions_join(my_person_id: PersonId) -> _ {
+  instance_actions::table.on(
+    instance_actions::person_id
+      .eq(my_person_id)
+      .and(instance_actions::instance_id.eq(community::instance_id)),
+  )
+}
+
+/// Nobody sees the reports of a community they are banned from, not even admins, the same for a
+/// ban by the community's instance (as in `check_community_mod_action`). A ban keeps the moderator
+/// role, so this is checked separately.
+#[diesel::dsl::auto_type]
+fn filter_not_banned_from_community() -> _ {
+  community_actions::received_ban_at
+    .is_null()
+    .and(instance_actions::received_ban_at.is_null())
 }
 
 /// Filter reports which are only for admins (either post/comment report with

@@ -81,10 +81,22 @@ use lemmy_api::{
     warning::create_post_warning,
   },
   reports::{
-    comment_report::{create::create_comment_report, resolve::resolve_comment_report},
-    community_report::{create::create_community_report, resolve::resolve_community_report},
-    post_report::{create::create_post_report, resolve::resolve_post_report},
-    private_message_report::{create::create_pm_report, resolve::resolve_pm_report},
+    comment_report::{
+      create::create_comment_report,
+      get::get_comment_report,
+      resolve::resolve_comment_report,
+    },
+    community_report::{
+      create::create_community_report,
+      get::get_community_report,
+      resolve::resolve_community_report,
+    },
+    post_report::{create::create_post_report, get::get_post_report, resolve::resolve_post_report},
+    private_message_report::{
+      create::create_pm_report,
+      get::get_pm_report,
+      resolve::resolve_pm_report,
+    },
     report_combined::list::list_reports,
   },
   site::{
@@ -234,6 +246,7 @@ pub fn config(cfg: &mut ServiceConfig, rate_limit: &RateLimit) {
           .route("/list", get().to(list_communities))
           .route("/follow", post().to(follow_community))
           .route("/report", post().to(create_community_report))
+          .route("/report", get().to(get_community_report))
           .route("/report/resolve", put().to(resolve_community_report))
           // Mod Actions
           .route("/remove", post().to(remove_community))
@@ -294,6 +307,7 @@ pub fn config(cfg: &mut ServiceConfig, rate_limit: &RateLimit) {
           .route("/like/list", get().to(list_post_likes))
           .route("/save", put().to(save_post))
           .route("/report", post().to(create_post_report))
+          .route("/report", get().to(get_post_report))
           .route("/report/resolve", put().to(resolve_post_report))
           .route("/notifications", put().to(edit_post_notifications))
           .route("/mod_edit", put().to(mod_edit_post))
@@ -322,6 +336,7 @@ pub fn config(cfg: &mut ServiceConfig, rate_limit: &RateLimit) {
           .route("/list/slim", get().to(list_comments_slim))
           .route("/warn", post().to(create_comment_warning))
           .route("/report", post().to(create_comment_report))
+          .route("/report", get().to(get_comment_report))
           .route("/report/resolve", put().to(resolve_comment_report)),
       )
       // Private Message
@@ -331,6 +346,7 @@ pub fn config(cfg: &mut ServiceConfig, rate_limit: &RateLimit) {
           .route("", put().to(edit_private_message))
           .route("", delete().to(delete_private_message))
           .route("/report", post().to(create_pm_report))
+          .route("/report", get().to(get_pm_report))
           .route("/report/resolve", put().to(resolve_pm_report)),
       )
       // Reports
