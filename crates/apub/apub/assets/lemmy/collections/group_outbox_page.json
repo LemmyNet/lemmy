@@ -1,9 +1,10 @@
 {
   "type": "OrderedCollectionPage",
-  "id": "https://ds9.lemmy.ml/c/testcom/outbox?page=cursor",
+  "id": "https://ds9.lemmy.ml/c/testcom/outbox?after=cursor",
   "partOf": "https://ds9.lemmy.ml/c/testcom/outbox",
   "totalItems": 2,
-  "next": "https://ds9.lemmy.ml/c/testcom/outbox?page=cursor",
+  "first": "https://ds9.lemmy.ml/c/testcom/outbox",
+  "next": "https://ds9.lemmy.ml/c/testcom/outbox?after=cursor",
   "orderedItems": [
     {
       "actor": "https://ds9.lemmy.ml/c/testcom",

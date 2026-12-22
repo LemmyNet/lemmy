@@ -116,16 +116,19 @@ async fn check_is_follower(
 
 #[derive(Deserialize, Clone, Default)]
 pub(crate) struct CommunityOutboxQuery {
-  /// If set, return an `OrderedCollectionPage` for this pagination cursor.
-  /// The first page is the collection itself (no `page` query).
+  /// Cursor of the last item on the previous page. The first page is the collection itself.
+  after: Option<String>,
+  /// Cursor of the first item on the next page.
+  before: Option<String>,
+  /// Older name for `after`. Kept so links from the previous draft still resolve.
   page: Option<String>,
 }
 
 /// Returns the community outbox (posts only, not comments or votes).
 ///
 /// Without query parameters this is an `OrderedCollection` with the first page of items
-/// inlined (at most `FETCH_LIMIT_MAX`) and `next` when more pages exist.
-/// `GET .../outbox?page={cursor}` returns an `OrderedCollectionPage` with `next`/`prev`.
+/// inlined (at most `FETCH_LIMIT_MAX`), `first` pointing at this collection, and `next` when
+/// more pages exist. Later pages use `?after={cursor}` or `?before={cursor}`.
 pub(crate) async fn get_apub_community_outbox(
   info: Path<ActorPath>,
   query: Query<CommunityOutboxQuery>,
@@ -138,7 +141,13 @@ pub(crate) async fn get_apub_community_outbox(
       .ok_or(LemmyErrorType::NotFound)?
       .into();
   check_community_content_fetchable(&community, &request, &context).await?;
-  if let Some(page) = query.page.as_deref().filter(|page| !page.is_empty()) {
+  let page = query
+    .before
+    .as_deref()
+    .or(query.after.as_deref())
+    .or(query.page.as_deref())
+    .filter(|page| !page.is_empty());
+  if let Some(page) = page {
     let outbox = ApubCommunityOutbox::read_local_page(&community, &context, page).await?;
     Ok(create_http_response(outbox, &FEDERATION_CONTEXT)?)
   } else {
@@ -286,16 +295,17 @@ pub(crate) mod tests {
     Ok(serde_json::from_str(body)?)
   }
 
-  fn outbox_query(page: Option<&str>) -> Query<CommunityOutboxQuery> {
+  fn outbox_query(after: Option<&str>) -> Query<CommunityOutboxQuery> {
     Query(CommunityOutboxQuery {
-      page: page.map(str::to_owned),
+      after: after.map(str::to_owned),
+      ..Default::default()
     })
   }
 
   fn page_query_value(url: &Url) -> Option<String> {
     url
       .query_pairs()
-      .find(|(key, _)| key == "page")
+      .find(|(key, _)| key == "after")
       .map(|(_, value)| value.into_owned())
   }
 
@@ -454,6 +464,7 @@ pub(crate) mod tests {
     assert_eq!(200, res.status());
     let collection: GroupOutbox = decode_response(res).await?;
     assert_eq!(post_count, collection.total_items);
+    assert_eq!(collection.first.as_ref(), Some(&collection.id));
     assert_eq!(FETCH_LIMIT_MAX, collection.ordered_items.len());
     let next_page_param = collection
       .next
@@ -471,6 +482,7 @@ pub(crate) mod tests {
     assert_eq!(200, res.status());
     let second_page: GroupOutboxPage = decode_response(res).await?;
     assert_eq!(collection.id, second_page.part_of);
+    assert_eq!(second_page.first.as_ref(), Some(&collection.id));
     assert_eq!(post_count, second_page.total_items);
     assert_eq!(1, second_page.ordered_items.len());
     assert!(second_page.next.is_none());

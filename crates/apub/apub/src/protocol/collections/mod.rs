@@ -24,10 +24,12 @@ mod tests {
     let outbox =
       test_parse_lemmy_item::<GroupOutbox>("assets/lemmy/collections/group_outbox.json")?;
     assert_eq!(outbox.ordered_items.len(), outbox.total_items as usize);
+    assert_eq!(outbox.first.as_ref(), Some(&outbox.id));
     assert!(outbox.next.is_none());
     let outbox_page =
       test_parse_lemmy_item::<GroupOutboxPage>("assets/lemmy/collections/group_outbox_page.json")?;
     assert_eq!(outbox_page.ordered_items.len(), outbox.ordered_items.len());
+    assert_eq!(outbox_page.first.as_ref(), Some(&outbox.id));
     assert!(outbox_page.next.is_some());
     assert!(outbox_page.prev.is_none());
     test_parse_lemmy_item::<GroupFeatured>("assets/lemmy/collections/group_featured_posts.json")?;

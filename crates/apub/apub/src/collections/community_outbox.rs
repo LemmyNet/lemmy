@@ -31,9 +31,9 @@ use url::Url;
 pub(crate) struct ApubCommunityOutbox(());
 
 impl ApubCommunityOutbox {
-  /// ActivityPub `OrderedCollectionPage` for `GET /c/{name}/outbox?page={cursor}`.
+  /// ActivityPub `OrderedCollectionPage` for `GET /c/{name}/outbox?after={cursor}`.
   ///
-  /// `page` is a `PaginationCursor`. The first page is the collection itself (no query).
+  /// `after` is a `PaginationCursor`. The first page is the collection itself (no query).
   pub(crate) async fn read_local_page(
     owner: &ApubCommunity,
     data: &Data<LemmyContext>,
@@ -44,18 +44,19 @@ impl ApubCommunityOutbox {
     let next = posts
       .next_page
       .as_ref()
-      .map(|cursor| outbox_page_url(&collection_id, &cursor.0));
+      .map(|cursor| outbox_page_url(&collection_id, "after", &cursor.0));
     let prev = posts
       .prev_page
       .as_ref()
-      .map(|cursor| outbox_page_url(&collection_id, &cursor.0));
+      .map(|cursor| outbox_page_url(&collection_id, "before", &cursor.0));
     let ordered_items = announces_from_posts(posts.items, owner, data).await?;
 
     Ok(GroupOutboxPage {
       r#type: OrderedCollectionPageType::OrderedCollectionPage,
-      id: outbox_page_url(&collection_id, page),
-      part_of: collection_id,
+      id: outbox_page_url(&collection_id, "after", page),
+      part_of: collection_id.clone(),
       total_items: owner.posts,
+      first: Some(collection_id),
       next,
       prev,
       ordered_items,
@@ -79,10 +80,12 @@ impl Collection for ApubCommunityOutbox {
       r#type: OrderedCollectionType::OrderedCollection,
       id: id.clone(),
       total_items: owner.posts,
+      // The collection inlines the first page, so `first` is this id, not a `page` query.
+      first: Some(id.clone()),
       next: posts
         .next_page
         .as_ref()
-        .map(|cursor| outbox_page_url(&id, &cursor.0)),
+        .map(|cursor| outbox_page_url(&id, "after", &cursor.0)),
       ordered_items,
     })
   }
@@ -149,9 +152,9 @@ fn outbox_collection_id(owner: &ApubCommunity) -> LemmyResult<Url> {
   Ok(generate_outbox_url(&owner.ap_id)?.into())
 }
 
-fn outbox_page_url(collection_id: &Url, page: &str) -> Url {
+fn outbox_page_url(collection_id: &Url, direction: &str, cursor: &str) -> Url {
   let mut url = collection_id.clone();
-  url.query_pairs_mut().append_pair("page", page);
+  url.query_pairs_mut().append_pair(direction, cursor);
   url
 }
 
