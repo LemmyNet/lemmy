@@ -47,8 +47,8 @@
 
 ## プロジェクトについて
 
-| デスクトップ                                                                                                    | モバイル                                                                                                    |
-| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| デスクトップ                                                 | モバイル                                                 |
+| ------------------------------------------------------------ | -------------------------------------------------------- |
 | ![desktop](https://i.postimg.cc/wvYVvKjP/main-screen-2.webp) | ![mobile](https://i.postimg.cc/hjRrjFty/mobile-pic.webp) |
 
 [Lemmy](https://github.com/LemmyNet/lemmy) は、[Reddit](https://reddit.com)、[Lobste.rs](https://lobste.rs)、[Hacker News](https://news.ycombinator.com/) といったサイトに似ています。興味のあるフォーラムを購読してリンクや議論を掲載し、投票したり、コメントしたりしています。誰でも簡単にサーバーを運営することができ、これらのサーバーはすべて連合しており（電子メールを考えてください）、[Fediverse](https://en.wikipedia.org/wiki/Fediverse) と呼ばれる同じ宇宙に接続されています。
@@ -156,7 +156,7 @@ Lemmy はフリーでオープンソースのソフトウェアです。つま�
 
 - [コントリビュート手順](https://join-lemmy.org/docs/en/contributors/01-overview.html)
 - [Docker 開発](https://join-lemmy.org/docs/en/contributors/03-docker-development.html)
-- [Local 開発](https://join-lemmy.org/docs/en/contributors/02-local-development.html)
+- [Local 開発](https://join-lemmy.org/docs/en/contributors/02-back-end-development.html)
 
 ### 翻訳について
 

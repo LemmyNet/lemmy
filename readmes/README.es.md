@@ -45,8 +45,8 @@
 
 ## Sobre El Proyecto
 
-| Escritorio                                                                                                      | Móvil                                                                                                       |
-| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Escritorio                                                   | Móvil                                                    |
+| ------------------------------------------------------------ | -------------------------------------------------------- |
 | ![desktop](https://i.postimg.cc/wvYVvKjP/main-screen-2.webp) | ![mobile](https://i.postimg.cc/hjRrjFty/mobile-pic.webp) |
 
 [Lemmy](https://github.com/LemmyNet/lemmy) es similar a sitios como [Menéame](https://www.meneame.net/), [Reddit](https://reddit.com), [Lobste.rs](https://lobste.rs), [Raddle](https://raddle.me), o [Hacker News](https://news.ycombinator.com/): te subscribes a los foros que te interesan, publicas enlaces y debates, luego votas y comentas en ellos. Entre bastidores, es muy diferente; cualquiera puede gestionar fácilmente un servidor, y todos estos servidores son federados (piensa en el correo electrónico), y conectados al mismo universo, llamado [Fediverso](https://es.wikipedia.org/wiki/Fediverso).
@@ -152,7 +152,7 @@ Lemmy es un software libre y de código abierto, lo que significa que no hay pub
 
 - [Instrucciones para contribuir](https://join-lemmy.org/docs/contributors/01-overview.html)
 - [Desarrollo por Docker](https://join-lemmy.org/docs/contributors/03-docker-development.html)
-- [Desarrollo Local](https://join-lemmy.org/docs/contributors/02-local-development.html)
+- [Desarrollo Local](https://join-lemmy.org/docs/contributors/02-back-end-development.html)
 
 ### Traducciones
 
