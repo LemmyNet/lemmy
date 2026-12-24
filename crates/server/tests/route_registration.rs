@@ -2,6 +2,7 @@
 //!
 //! An empty-path federation `scope("")` must not be registered before `/nodeinfo`, `/feeds`,
 //! or `/sitemap.xml`, or those paths incorrectly return 404.
+#![expect(clippy::tests_outside_test_module)]
 
 use actix_web::{
   App,
