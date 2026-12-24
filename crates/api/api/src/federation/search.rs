@@ -221,12 +221,12 @@ fn to_single_cursor(
   search_type: SearchType,
 ) -> Option<String> {
   if search_type == SearchType::All {
-    Some(
+    cursors.iter().any(Option::is_some).then(|| {
       cursors
         .into_iter()
         .map(|c| c.map(|c| c.0).unwrap_or("none".to_string()))
-        .join(","),
-    )
+        .join(",")
+    })
   } else {
     cursors
       .into_iter()
@@ -316,8 +316,7 @@ mod test {
   #[test]
   fn test_to_single_cursor() {
     let a = [None, None, None, None, None];
-    let a_res = Some("none,none,none,none,none".to_string());
-    assert_eq!(a_res, to_single_cursor(a, SearchType::All));
+    assert_eq!(None, to_single_cursor(a, SearchType::All));
 
     let b = [
       Some(PaginationCursor("a".to_string())),
