@@ -4226,6 +4226,7 @@ dependencies = [
  "reqwest-middleware",
  "reqwest-tracing",
  "serde_json",
+ "serial_test",
  "tikv-jemallocator",
  "tokio",
  "tracing",
