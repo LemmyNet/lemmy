@@ -10,13 +10,13 @@ use lemmy_api_utils::{
   utils::{check_private_instance, listing_type_with_default},
 };
 use lemmy_db_schema::{
-  source::{local_site::LocalSite, local_user::LocalUser},
   CommunitySortType,
   MultiCommunityListingType,
   MultiCommunitySortType,
   PersonListingType,
   PersonSortType,
   SearchType,
+  source::{local_site::LocalSite, local_user::LocalUser},
 };
 use lemmy_db_schema_file::{
   enums::{CommentSortType, ListingType},
