@@ -5,8 +5,12 @@ use crate::federation::{
 use activitypub_federation::config::Data;
 use actix_web::web::{Json, Query};
 use itertools::Itertools;
-use lemmy_api_utils::{context::LemmyContext, utils::check_private_instance};
+use lemmy_api_utils::{
+  context::LemmyContext,
+  utils::{check_private_instance, listing_type_with_default},
+};
 use lemmy_db_schema::{
+  source::{local_site::LocalSite, local_user::LocalUser},
   CommunitySortType,
   MultiCommunityListingType,
   MultiCommunitySortType,
@@ -14,7 +18,10 @@ use lemmy_db_schema::{
   PersonSortType,
   SearchType,
 };
-use lemmy_db_schema_file::enums::{CommentSortType, ListingType};
+use lemmy_db_schema_file::{
+  enums::{CommentSortType, ListingType},
+  newtypes::CommunityId,
+};
 use lemmy_db_views_comment::impls::CommentQuery;
 use lemmy_db_views_community::impls::{CommunityQuery, MultiCommunityQuery};
 use lemmy_db_views_local_user::LocalUserView;
@@ -26,6 +33,38 @@ use lemmy_db_views_site::{
 };
 use lemmy_diesel_utils::pagination::PaginationCursor;
 use lemmy_utils::error::LemmyResult;
+
+fn search_listing_type(
+  listing_type: Option<ListingType>,
+  local_user: Option<&LocalUser>,
+  local_site: &LocalSite,
+  community_id: Option<CommunityId>,
+) -> Option<ListingType> {
+  Some(listing_type_with_default(
+    listing_type,
+    local_user,
+    local_site,
+    community_id,
+  ))
+}
+
+fn person_listing_type_for_search(listing_type: Option<ListingType>) -> PersonListingType {
+  if listing_type == Some(ListingType::Local) {
+    PersonListingType::Local
+  } else {
+    PersonListingType::All
+  }
+}
+
+fn multi_community_listing_type_for_search(
+  listing_type: Option<ListingType>,
+) -> MultiCommunityListingType {
+  match listing_type {
+    Some(ListingType::Local) => MultiCommunityListingType::Local,
+    Some(ListingType::Subscribed) => MultiCommunityListingType::Subscribed,
+    _ => MultiCommunityListingType::All,
+  }
+}
 
 pub async fn search(
   Query(data): Query<Search>,
@@ -44,7 +83,6 @@ pub async fn search(
 
   let search_term = Some(data.search_term);
   let search_type = data.type_.unwrap_or_default();
-  let listing_type = Some(ListingType::All);
   let search_title_only = data.title_only;
   let time_range_seconds = data.time_range_seconds;
   let search_url_only = data.post_url_only;
@@ -69,6 +107,7 @@ pub async fn search(
   .await?;
 
   let local_user = local_user_view.as_ref().map(|u| &u.local_user);
+  let listing_type = search_listing_type(data.listing_type, local_user, &local_site, community_id);
 
   let pool = &mut context.pool();
   let posts_query = PostQuery {
@@ -107,7 +146,7 @@ pub async fn search(
     search_term: search_term.clone(),
     search_title_only,
     local_user,
-    listing_type: Some(PersonListingType::All),
+    listing_type: Some(person_listing_type_for_search(listing_type)),
     community_id: None,
     sort: Some(PersonSortType::New),
     page_cursor: page_cursors[2].clone(),
@@ -137,7 +176,7 @@ pub async fn search(
     creator_id,
     local_user,
     time_range_seconds,
-    listing_type: Some(MultiCommunityListingType::All),
+    listing_type: Some(multi_community_listing_type_for_search(listing_type)),
     sort: Some(MultiCommunitySortType::New),
     page_cursor: page_cursors[4].clone(),
     limit,
@@ -276,6 +315,42 @@ fn from_single_cursor(
 #[cfg(test)]
 mod test {
   use super::*;
+  use lemmy_db_schema::source::local_site::LocalSite;
+
+  #[test]
+  fn search_listing_type_passes_through_local() {
+    let local_site = LocalSite {
+      default_post_listing_type: ListingType::All,
+      ..Default::default()
+    };
+    assert_eq!(
+      search_listing_type(Some(ListingType::Local), None, &local_site, None),
+      Some(ListingType::Local),
+    );
+  }
+
+  #[test]
+  fn search_listing_type_does_not_override_with_all() {
+    let local_site = LocalSite {
+      default_post_listing_type: ListingType::All,
+      ..Default::default()
+    };
+    let listing_type = search_listing_type(Some(ListingType::Local), None, &local_site, None);
+    assert_ne!(
+      listing_type,
+      Some(ListingType::All),
+      "search must not ignore listing_type=Local and force All"
+    );
+  }
+
+  #[test]
+  fn person_listing_type_for_search_maps_local() {
+    assert_eq!(
+      person_listing_type_for_search(Some(ListingType::Local)),
+      PersonListingType::Local
+    );
+  }
+
   #[test]
   fn test_from_single_cursor() {
     let a = None;
