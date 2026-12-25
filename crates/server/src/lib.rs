@@ -328,6 +328,32 @@ fn create_startup_server() -> LemmyResult<ServerHandle> {
   Ok(startup_server_handle)
 }
 
+/// Mounts ActivityPub/WebFinger and the public site routes (`/feeds`, `/nodeinfo`, sitemap).
+///
+/// Route registration order matters: the federation scope uses an empty path prefix, which
+/// returns 404 for any path that does not match a federated route. Public routes must therefore
+/// be registered first.
+pub fn configure_federated_and_public_routes(
+  cfg: &mut actix_web::web::ServiceConfig,
+  context: LemmyContext,
+  rate_limit: &RateLimit,
+) {
+  cfg
+    .configure(|cfg| feeds::config(cfg, rate_limit))
+    .configure(nodeinfo::config)
+    .service(
+      scope("/sitemap.xml")
+        .wrap(rate_limit.message())
+        .route("", get().to(get_sitemap)),
+    )
+    .service(
+      scope("")
+        .wrap(FederationEnabledMiddleware::new(context))
+        .configure(lemmy_apub::http::routes::config)
+        .configure(webfinger::config),
+    );
+}
+
 fn create_http_server(
   federation_config: FederationConfig<LemmyContext>,
   settings: Settings,
@@ -368,23 +394,8 @@ fn create_http_server(
       .configure(|cfg| lemmy_api_routes::config(cfg, &rate_limit))
       .configure(|cfg| lemmy_api_routes_v3::config(cfg, &rate_limit))
       .configure(|cfg| {
-        // Always mount the federation routes, and reject requests with a middleware
-        // while federation is disabled. The setting can be changed at runtime, and
-        // this way disabling it takes effect without a server restart.
-        cfg.service(
-          scope("")
-            .wrap(FederationEnabledMiddleware::new(context.clone()))
-            .configure(lemmy_apub::http::routes::config)
-            .configure(webfinger::config),
-        );
+        configure_federated_and_public_routes(cfg, context.clone(), &rate_limit);
       })
-      .configure(|cfg| feeds::config(cfg, &rate_limit))
-      .configure(nodeinfo::config)
-      .service(
-        scope("/sitemap.xml")
-          .wrap(rate_limit.message())
-          .route("", get().to(get_sitemap)),
-      )
   })
   .disable_signals()
   .bind(bind)?
