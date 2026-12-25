@@ -63,21 +63,73 @@ use lemmy_utils::{
     validation::is_valid_actor_name,
   },
 };
+use oauth2::{
+  AuthType,
+  AuthorizationCode,
+  ClientId,
+  ClientSecret,
+  HttpResponse,
+  PkceCodeVerifier,
+  RedirectUrl,
+  RequestTokenError,
+  TokenResponse,
+  TokenUrl,
+  basic::{BasicClient, BasicTokenResponse},
+};
 use regex::Regex;
-use serde::{Deserialize, Serialize};
-use serde_with::skip_serializing_none;
-use std::{collections::HashSet, sync::LazyLock, time::Duration};
+use serde::{Deserialize, Deserializer, de::IgnoredAny};
+use std::{
+  borrow::Cow,
+  collections::{HashMap, HashSet},
+  sync::LazyLock,
+  time::Duration,
+};
 use tracing::info;
+use url::Url;
 
-#[skip_serializing_none]
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-/// Response from OAuth token endpoint
-struct TokenResponse {
-  pub access_token: String,
-  pub token_type: String,
-  pub expires_in: Option<i64>,
-  pub refresh_token: Option<String>,
-  pub scope: Option<String>,
+/// A single claim from the userinfo endpoint. Providers are not consistent about the types, for
+/// example the user id is a string in OpenID Connect but a number for Github.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum OAuthClaim {
+  Bool(bool),
+  Number(serde_json::Number),
+  String(String),
+  #[serde(deserialize_with = "ignore_value")]
+  Other,
+}
+
+fn ignore_value<'de, D: Deserializer<'de>>(deserializer: D) -> Result<(), D::Error> {
+  IgnoredAny::deserialize(deserializer).map(|_| ())
+}
+
+/// Response from OAuth userinfo endpoint.
+///
+/// This doesn't use the claims from the `openidconnect` crate, because those require a `sub` claim.
+/// Plain OAuth providers like Github don't have it, and admins can choose the id claim.
+#[derive(Deserialize)]
+struct OAuthUserInfo(HashMap<String, OAuthClaim>);
+
+impl OAuthUserInfo {
+  /// Reads a claim as text, ignoring empty strings and values which can't identify a user.
+  fn claim(&self, name: &str) -> Option<String> {
+    match self.0.get(name)? {
+      OAuthClaim::String(s) if !s.is_empty() => Some(s.clone()),
+      OAuthClaim::Number(n) => Some(n.to_string()),
+      _ => None,
+    }
+  }
+
+  /// Some oauth providers like github return null for email in some cases.
+  /// See https://github.com/LemmyNet/lemmy/issues/6609
+  fn email(&self) -> Option<String> {
+    self.claim("email").map(|e| e.to_lowercase())
+  }
+
+  /// Only true if the provider explicitly verified the email.
+  fn email_verified(&self) -> bool {
+    matches!(self.0.get("email_verified"), Some(OAuthClaim::Bool(true)))
+  }
 }
 
 pub async fn register(
@@ -319,18 +371,19 @@ pub async fn authenticate_with_oauth(
     &oauth_provider,
     &data.code,
     data.pkce_code_verifier.as_deref(),
-    data.redirect_uri.as_str(),
+    &data.redirect_uri,
   )
   .await?;
 
   let user_info = oidc_get_user_info(
     &context,
     &oauth_provider,
-    token_response.access_token.as_str(),
+    token_response.access_token().secret(),
   )
   .await?;
 
-  let oauth_user_id = read_user_info(&user_info, oauth_provider.id_claim.as_str())
+  let oauth_user_id = user_info
+    .claim(&oauth_provider.id_claim)
     .ok_or(LemmyErrorType::OauthIdClaimMissing)?;
 
   let require_registration_application =
@@ -368,16 +421,11 @@ pub async fn authenticate_with_oauth(
     }
 
     // Extract the OAUTH email claim from the returned user_info
-    // Some oauth providers like github return null for email in some cases.
-    // See https://github.com/LemmyNet/lemmy/issues/6609
-    let email = read_user_info(&user_info, "email").map(|e| e.to_lowercase());
+    let email = user_info.email();
 
     // Lookup user by OAUTH email and link accounts. Only match by email if the provider
     // explicitly verified it.
-    let email_verified = user_info
-      .get("email_verified")
-      .and_then(serde_json::Value::as_bool)
-      .unwrap_or(false);
+    let email_verified = user_info.email_verified();
     local_user_view = if let Some(email) = &email
       && email_verified
     {
@@ -642,46 +690,55 @@ async fn oauth_request_access_token(
   oauth_provider: &AdminOAuthProvider,
   code: &str,
   pkce_code_verifier: Option<&str>,
-  redirect_uri: &str,
-) -> LemmyResult<TokenResponse> {
-  let mut form = vec![
-    ("client_id", &*oauth_provider.client_id),
-    ("client_secret", &*oauth_provider.client_secret),
-    ("code", code),
-    ("grant_type", "authorization_code"),
-    ("redirect_uri", redirect_uri),
-  ];
+  redirect_uri: &Url,
+) -> LemmyResult<BasicTokenResponse> {
+  let client = BasicClient::new(ClientId::new(oauth_provider.client_id.clone()))
+    .set_client_secret(ClientSecret::new(
+      oauth_provider.client_secret.clone().into_inner(),
+    ))
+    // Send client id and secret as form params instead of using the basic auth header
+    .set_auth_type(AuthType::RequestBody)
+    .set_token_uri(TokenUrl::from_url(
+      oauth_provider.token_endpoint.inner().clone(),
+    ));
+
+  let mut token_request = client
+    .exchange_code(AuthorizationCode::new(code.to_string()))
+    .set_redirect_uri(Cow::Owned(RedirectUrl::from_url(redirect_uri.clone())));
 
   if let Some(code_verifier) = pkce_code_verifier {
-    form.push(("code_verifier", code_verifier));
+    token_request =
+      token_request.set_pkce_verifier(PkceCodeVerifier::new(code_verifier.to_string()));
   }
 
+  // The oauth2 crate doesn't support reqwest-middleware, so pass the request on to our own client
+  let http_client = |request: oauth2::HttpRequest| async move {
+    let response = context
+      .client()
+      .execute(request.try_into()?)
+      .await?
+      .error_for_status()?;
+    Ok::<_, reqwest_middleware::Error>(HttpResponse::new(response.bytes().await?.to_vec()))
+  };
+
   // Request an Access Token from the OAUTH provider
-  let response = context
-    .client()
-    .post(oauth_provider.token_endpoint.as_str())
-    .header("Accept", "application/json")
-    .form(&form[..])
-    .send()
-    .await
-    .with_lemmy_type(LemmyErrorType::OauthTokenRequestSendFailed)?
-    .error_for_status()
-    .with_lemmy_type(LemmyErrorType::OauthTokenRequestErrorStatus)?;
+  let token_response = token_request.request_async(&http_client).await;
 
-  // Extract the access token
-  let token_response = response
-    .json::<TokenResponse>()
-    .await
-    .with_lemmy_type(LemmyErrorType::OauthTokenResponseParseFailed)?;
-
-  Ok(token_response)
+  let error_type = match &token_response {
+    Err(RequestTokenError::Request(e)) if e.is_status() => {
+      LemmyErrorType::OauthTokenRequestErrorStatus
+    }
+    Err(RequestTokenError::Request(_)) => LemmyErrorType::OauthTokenRequestSendFailed,
+    _ => LemmyErrorType::OauthTokenResponseParseFailed,
+  };
+  token_response.with_lemmy_type(error_type)
 }
 
 async fn oidc_get_user_info(
   context: &Data<LemmyContext>,
   oauth_provider: &AdminOAuthProvider,
   access_token: &str,
-) -> LemmyResult<serde_json::Value> {
+) -> LemmyResult<OAuthUserInfo> {
   // Request the user info from the OAUTH provider
   let response = context
     .client()
@@ -696,31 +753,25 @@ async fn oidc_get_user_info(
 
   // Extract the OAUTH user_id claim from the returned user_info
   let user_info = response
-    .json::<serde_json::Value>()
+    .json::<OAuthUserInfo>()
     .await
     .with_lemmy_type(LemmyErrorType::OauthUserInfoParseFailed)?;
 
   Ok(user_info)
 }
 
-fn read_user_info(user_info: &serde_json::Value, key: &str) -> Option<String> {
-  match user_info.get(key)? {
-    serde_json::Value::String(s) if !s.is_empty() => Some(s.clone()),
-    serde_json::Value::Number(n) => Some(n.to_string()),
-    _ => None,
-  }
-}
-
 /// The name of a new user: the value of the provider's username claim if it has one, otherwise the
 /// name the user chose.
 fn oauth_username(
   username_claim: Option<&str>,
-  user_info: &serde_json::Value,
+  user_info: &OAuthUserInfo,
   chosen: Option<&String>,
 ) -> LemmyResult<Option<String>> {
   match username_claim {
     Some(claim) => Ok(Some(
-      read_user_info(user_info, claim).ok_or(LemmyErrorType::OauthUsernameClaimMissing)?,
+      user_info
+        .claim(claim)
+        .ok_or(LemmyErrorType::OauthUsernameClaimMissing)?,
     )),
     None => Ok(chosen.cloned()),
   }
@@ -866,13 +917,55 @@ fn create_welcome_post(local_user: LocalUser, context: &LemmyContext) {
 
 #[cfg(test)]
 mod tests {
-  use super::oauth_username;
+  use super::{OAuthUserInfo, oauth_username};
   use lemmy_utils::error::{LemmyErrorType, LemmyResult};
   use serde_json::json;
 
+  fn user_info(json: serde_json::Value) -> LemmyResult<OAuthUserInfo> {
+    Ok(serde_json::from_value(json)?)
+  }
+
+  #[test]
+  fn read_oidc_claims() -> LemmyResult<()> {
+    let user_info = user_info(json!({
+      "sub": "1234",
+      "email": "Alice@Example.com",
+      "email_verified": true,
+      "address": { "country": "NL" },
+      "groups": ["admin"],
+    }))?;
+
+    assert_eq!(Some("1234".to_string()), user_info.claim("sub"));
+    assert_eq!(Some("alice@example.com".to_string()), user_info.email());
+    assert!(user_info.email_verified());
+    for claim in ["address", "groups", "email_verified", "missing"] {
+      assert_eq!(None, user_info.claim(claim));
+    }
+    Ok(())
+  }
+
+  #[test]
+  fn read_github_claims() -> LemmyResult<()> {
+    let user_info = user_info(json!({ "id": 583231, "login": "octocat", "email": null }))?;
+
+    assert_eq!(Some("583231".to_string()), user_info.claim("id"));
+    assert_eq!(None, user_info.email());
+    assert!(!user_info.email_verified());
+    Ok(())
+  }
+
+  #[test]
+  fn email_is_only_verified_by_true() -> LemmyResult<()> {
+    for email_verified in [json!(false), json!("true"), json!(1), json!(null)] {
+      let user_info = user_info(json!({ "sub": "1234", "email_verified": email_verified }))?;
+      assert!(!user_info.email_verified());
+    }
+    Ok(())
+  }
+
   #[test]
   fn username_claim_overrides_chosen_name() -> LemmyResult<()> {
-    let user_info = json!({ "sub": "1234", "preferred_username": "alice" });
+    let user_info = user_info(json!({ "sub": "1234", "preferred_username": "alice" }))?;
     let chosen = "mallory".to_string();
 
     let username = oauth_username(Some("preferred_username"), &user_info, Some(&chosen))?;
@@ -883,7 +976,7 @@ mod tests {
 
   #[test]
   fn without_username_claim_the_user_chooses() -> LemmyResult<()> {
-    let user_info = json!({ "sub": "1234", "preferred_username": "alice" });
+    let user_info = user_info(json!({ "sub": "1234", "preferred_username": "alice" }))?;
     let chosen = "bob".to_string();
 
     assert_eq!(
@@ -895,8 +988,8 @@ mod tests {
   }
 
   #[test]
-  fn missing_or_empty_username_claim_fails() {
-    let user_info = json!({ "sub": "1234", "preferred_username": "" });
+  fn missing_or_empty_username_claim_fails() -> LemmyResult<()> {
+    let user_info = user_info(json!({ "sub": "1234", "preferred_username": "" }))?;
     let chosen = "bob".to_string();
 
     for claim in ["preferred_username", "nickname"] {
@@ -906,5 +999,6 @@ mod tests {
         username.err().map(|e| e.error_type)
       );
     }
+    Ok(())
   }
 }
