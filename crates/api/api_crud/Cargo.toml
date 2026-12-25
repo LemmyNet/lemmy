@@ -49,9 +49,10 @@ chrono.workspace = true
 rand = { workspace = true }
 accept-language = "3.1.0"
 regex = { workspace = true }
+oauth2 = { workspace = true }
+reqwest-middleware = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-serde_with = { workspace = true }
 diesel-async = { workspace = true }
 lemmy_diesel_utils = { workspace = true }
 
