@@ -1089,6 +1089,16 @@ async fn post_listing_instance_block_communities(data: &mut Data) -> LemmyResult
     .await?;
   assert_eq!(POST_LISTING_WITH_BLOCKED, *names(&post_listings_all));
 
+  // A post on another instance by a local author belongs to that community's feed.
+  let by_instance = PostQuery {
+    instance_id: Some(blocked_instance_comms.id),
+    ..data.default_post_query()
+  };
+  let instance_posts = by_instance
+    .list(pool, &data.site, &data.local_site)
+    .await?;
+  assert_eq!(vec![POST_FROM_BLOCKED_INSTANCE_COMMS], names(&instance_posts));
+
   // block the instance communities
   let block_form =
     InstanceCommunitiesBlockForm::new(data.tegan.person.id, blocked_instance_comms.id);

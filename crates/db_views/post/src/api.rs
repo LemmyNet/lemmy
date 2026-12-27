@@ -1,6 +1,7 @@
 use crate::PostView;
 use lemmy_db_schema::PostFeatureType;
 use lemmy_db_schema_file::{
+  InstanceId,
   PersonId,
   enums::{ListingType, PostNotificationsMode, PostSortType},
   newtypes::{CommentId, CommunityId, CommunityTagId, LanguageId, MultiCommunityId, PostId},
@@ -120,6 +121,8 @@ pub struct GetPosts {
   pub time_range_seconds: Option<i32>,
   pub community_id: Option<CommunityId>,
   pub community_name: Option<String>,
+  /// Only include posts from communities hosted on this instance.
+  pub instance_id: Option<InstanceId>,
   pub creator_id: Option<PersonId>,
   pub creator_username: Option<String>,
   pub multi_community_id: Option<MultiCommunityId>,
