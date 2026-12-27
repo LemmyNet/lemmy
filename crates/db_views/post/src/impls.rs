@@ -308,6 +308,7 @@ pub struct PostQuery<'a> {
   pub sort: Option<PostSortType>,
   pub time_range_seconds: Option<i32>,
   pub community_id: Option<CommunityId>,
+  pub instance_id: Option<InstanceId>,
   pub creator_id: Option<PersonId>,
   pub multi_community_id: Option<MultiCommunityId>,
   pub local_user: Option<&'a LocalUser>,
@@ -428,6 +429,10 @@ impl PostQuery<'_> {
     //  Filter by the given community ids, prefetched above
     if let Some(community_ids) = &community_ids {
       query = query.filter(post::community_id.eq_any(community_ids));
+    }
+
+    if let Some(instance_id) = self.instance_id {
+      query = query.filter(community::instance_id.eq(instance_id));
     }
 
     // Filter by the creator id

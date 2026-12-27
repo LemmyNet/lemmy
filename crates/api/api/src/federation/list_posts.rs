@@ -103,6 +103,7 @@ pub async fn list_posts(
     sort,
     time_range_seconds,
     community_id,
+    instance_id: data.instance_id,
     creator_id,
     multi_community_id,
     page,
