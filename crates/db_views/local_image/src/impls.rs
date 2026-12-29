@@ -44,8 +44,9 @@ impl LocalImageView {
       .limit(limit)
       .into_boxed();
 
-    let paginated_query = Self::paginate(query, &cursor_data, SortDirection::Asc, pool)
+    let paginated_query = Self::paginate(query, &cursor_data, SortDirection::Desc, pool)
       .await?
+      .then_order_by(key::published_at)
       .then_order_by(key::pictrs_alias);
 
     let conn = &mut get_conn(pool).await?;
@@ -82,7 +83,10 @@ impl LocalImageView {
       .limit(limit)
       .into_boxed();
 
-    let paginated_query = Self::paginate(query, &cursor_data, SortDirection::Asc, pool).await?;
+    let paginated_query = Self::paginate(query, &cursor_data, SortDirection::Desc, pool)
+      .await?
+      .then_order_by(key::published_at)
+      .then_order_by(key::pictrs_alias);
     let conn = &mut get_conn(pool).await?;
     let res = paginated_query
       .load::<Self>(conn)
@@ -115,5 +119,94 @@ impl PaginationCursorConversion for LocalImageView {
       .await?;
 
     Ok(token)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use chrono::{DateTime, Days, Utc};
+  use diesel::insert_into;
+  use lemmy_db_schema::source::{
+    instance::Instance,
+    person::{Person, PersonInsertForm},
+  };
+  use lemmy_diesel_utils::{connection::build_db_pool_for_tests, traits::Crud};
+  use pretty_assertions::assert_eq;
+  use serial_test::serial;
+
+  async fn insert_image(
+    pool: &mut DbPool<'_>,
+    person_id: PersonId,
+    alias: &str,
+    published_at: DateTime<Utc>,
+  ) -> LemmyResult<()> {
+    let conn = &mut get_conn(pool).await?;
+    insert_into(local_image::table)
+      .values((
+        local_image::pictrs_alias.eq(alias),
+        local_image::person_id.eq(person_id),
+        local_image::published_at.eq(published_at),
+      ))
+      .execute(conn)
+      .await?;
+    Ok(())
+  }
+
+  fn aliases(page: &PagedResponse<LocalImageView>) -> Vec<&str> {
+    page
+      .iter()
+      .map(|i| i.local_image.pictrs_alias.as_str())
+      .collect()
+  }
+
+  #[tokio::test]
+  #[serial]
+  async fn list_newest_first() -> LemmyResult<()> {
+    let pool = &build_db_pool_for_tests();
+    let pool = &mut pool.into();
+
+    let instance = Instance::read_or_create(pool, "my_domain.tld").await?;
+    let person =
+      Person::create(pool, &PersonInsertForm::test_form(instance.id, "timmy_liv")).await?;
+
+    // The alias order differs from the date order. Two images have the same date, and are split
+    // over both pages.
+    let oldest = DateTime::UNIX_EPOCH;
+    let middle = oldest + Days::new(1);
+    let newest = oldest + Days::new(2);
+    insert_image(pool, person.id, "a.png", middle).await?;
+    insert_image(pool, person.id, "b.png", newest).await?;
+    insert_image(pool, person.id, "c.png", oldest).await?;
+    insert_image(pool, person.id, "d.png", middle).await?;
+
+    let limit = Some(2);
+
+    // Images of a single person
+    let page_1 = LocalImageView::get_all_paged_by_person_id(pool, person.id, None, limit).await?;
+    assert_eq!(vec!["b.png", "d.png"], aliases(&page_1));
+
+    let page_2 =
+      LocalImageView::get_all_paged_by_person_id(pool, person.id, page_1.next_page, limit).await?;
+    assert_eq!(vec!["a.png", "c.png"], aliases(&page_2));
+
+    let back =
+      LocalImageView::get_all_paged_by_person_id(pool, person.id, page_2.prev_page, limit).await?;
+    assert_eq!(vec!["b.png", "d.png"], aliases(&back));
+
+    // Images of all persons
+    let page_1 = LocalImageView::get_all_paged(pool, None, limit).await?;
+    assert_eq!(vec!["b.png", "d.png"], aliases(&page_1));
+
+    let page_2 = LocalImageView::get_all_paged(pool, page_1.next_page, limit).await?;
+    assert_eq!(vec!["a.png", "c.png"], aliases(&page_2));
+
+    let back = LocalImageView::get_all_paged(pool, page_2.prev_page, limit).await?;
+    assert_eq!(vec!["b.png", "d.png"], aliases(&back));
+
+    // This also deletes the person and images
+    Instance::delete(pool, instance.id).await?;
+
+    Ok(())
   }
 }

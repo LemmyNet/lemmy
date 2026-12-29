@@ -23,7 +23,10 @@ WHERE
 ALTER TABLE local_image
     DROP COLUMN local_user_id;
 
-CREATE INDEX idx_image_upload_person_id ON local_image (person_id);
+-- For listing the images of a person, and of all persons, by newest first
+CREATE INDEX idx_local_image_person_published ON local_image (person_id, published DESC);
+
+CREATE INDEX idx_local_image_published ON local_image (published DESC);
 
 ALTER TABLE local_image
     ALTER CONSTRAINT local_image_person_id_fkey NOT DEFERRABLE,
