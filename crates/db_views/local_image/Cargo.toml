@@ -11,13 +11,13 @@ rust-version.workspace = true
 
 [lib]
 doctest = false
-test = false
 
 [lints]
 workspace = true
 
 [features]
 full = [
+  "chrono",
   "lemmy_utils",
   "diesel",
   "diesel-async",
@@ -39,4 +39,10 @@ serde = { workspace = true }
 serde_with = { workspace = true }
 ts-rs = { workspace = true, optional = true }
 i-love-jesus = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
 url = { workspace = true }
+
+[dev-dependencies]
+serial_test = { workspace = true }
+tokio = { workspace = true }
+pretty_assertions = { workspace = true }

@@ -1,4 +1,6 @@
 use chrono::{DateTime, Utc};
+#[cfg(feature = "full")]
+use lemmy_db_schema_file::schema::{image_details, local_image, remote_image};
 use lemmy_db_schema_file::{
   PersonId,
   newtypes::{CommunityId, PostId},
@@ -7,23 +9,17 @@ use lemmy_diesel_utils::dburl::DbUrl;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use std::fmt::Debug;
-#[cfg(feature = "full")]
-use {
-  i_love_jesus::CursorKeysModule,
-  lemmy_db_schema_file::schema::{image_details, local_image, remote_image},
-};
 
 #[skip_serializing_none]
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[cfg_attr(
   feature = "full",
-  derive(Queryable, Selectable, Identifiable, Associations, CursorKeysModule,)
+  derive(Queryable, Selectable, Identifiable, Associations)
 )]
 #[cfg_attr(feature = "full", diesel(table_name = local_image))]
 #[cfg_attr(feature = "full", diesel(belongs_to(crate::source::person::Person)))]
 #[cfg_attr(feature = "full", diesel(check_for_backend(diesel::pg::Pg)))]
 #[cfg_attr(feature = "full", diesel(primary_key(pictrs_alias)))]
-#[cfg_attr(feature = "full", cursor_keys_module(name = local_image_keys))]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-rs", ts(optional_fields, export))]
 pub struct LocalImage {
