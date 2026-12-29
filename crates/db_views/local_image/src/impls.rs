@@ -1,11 +1,9 @@
 use crate::LocalImageView;
+use chrono::{DateTime, Utc};
 use diesel::{ExpressionMethods, QueryDsl, SelectableHelper};
 use diesel_async::RunQueryDsl;
-use i_love_jesus::SortDirection;
-use lemmy_db_schema::{
-  source::images::{LocalImage, local_image_keys as key},
-  utils::limit_fetch,
-};
+use i_love_jesus::{CursorKeysModule, SortDirection};
+use lemmy_db_schema::utils::limit_fetch;
 use lemmy_db_schema_file::{
   PersonId,
   schema::{local_image, person, post},
@@ -21,6 +19,14 @@ use lemmy_diesel_utils::{
   },
 };
 use lemmy_utils::error::{LemmyErrorExt, LemmyErrorType, LemmyResult};
+
+#[derive(CursorKeysModule)]
+#[diesel(table_name = local_image)]
+#[cursor_keys_module(name = key)]
+pub struct LocalImageCursor {
+  pub pictrs_alias: String,
+  pub published_at: DateTime<Utc>,
+}
 
 impl LocalImageView {
   #[diesel::dsl::auto_type(no_type_alias)]
@@ -97,37 +103,40 @@ impl LocalImageView {
 }
 
 impl PaginationCursorConversion for LocalImageView {
-  type PaginatedType = LocalImage;
+  type PaginatedType = LocalImageCursor;
   fn to_cursor(&self) -> CursorData {
-    // Use pictrs alias
-    CursorData::new_plain(self.local_image.pictrs_alias.clone())
+    CursorData::new_plain(format!(
+      "{},{}",
+      self.local_image.published_at.timestamp_micros(),
+      self.local_image.pictrs_alias
+    ))
   }
 
   async fn from_cursor(
     cursor: CursorData,
-    pool: &mut DbPool<'_>,
+    _pool: &mut DbPool<'_>,
   ) -> LemmyResult<Self::PaginatedType> {
-    let conn = &mut get_conn(pool).await?;
+    let data = cursor.plain();
+    let (published_at, pictrs_alias) = data
+      .split_once(',')
+      .ok_or(LemmyErrorType::CouldntParsePaginationToken)?;
+    let published_at = DateTime::from_timestamp_micros(published_at.parse()?)
+      .ok_or(LemmyErrorType::CouldntParsePaginationToken)?;
 
-    // This isn't an id, but a string
-    let alias = cursor.plain();
-
-    let token = local_image::table
-      .select(Self::PaginatedType::as_select())
-      .filter(local_image::pictrs_alias.eq(alias))
-      .first(conn)
-      .await?;
-
-    Ok(token)
+    Ok(LocalImageCursor {
+      pictrs_alias: pictrs_alias.to_string(),
+      published_at,
+    })
   }
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
-  use chrono::{DateTime, Days, Utc};
+  use chrono::Days;
   use diesel::insert_into;
   use lemmy_db_schema::source::{
+    images::LocalImage,
     instance::Instance,
     person::{Person, PersonInsertForm},
   };
@@ -205,6 +214,54 @@ mod tests {
     assert_eq!(vec!["b.png", "d.png"], aliases(&back));
 
     // This also deletes the person and images
+    Instance::delete(pool, instance.id).await?;
+
+    Ok(())
+  }
+
+  #[tokio::test]
+  #[serial]
+  async fn paginate_after_cursor_image_deleted() -> LemmyResult<()> {
+    let pool = &build_db_pool_for_tests();
+    let pool = &mut pool.into();
+
+    let instance = Instance::read_or_create(pool, "my_domain.tld").await?;
+    let person =
+      Person::create(pool, &PersonInsertForm::test_form(instance.id, "timmy_liv")).await?;
+
+    // Use the current time, to check that the cursor keeps the full precision
+    let newest = Utc::now();
+    for (days, alias) in [(0, "d.png"), (1, "a.png"), (2, "c.png"), (3, "b.png")] {
+      insert_image(pool, person.id, alias, newest - Days::new(days)).await?;
+    }
+
+    let limit = Some(2);
+    let person_page_1 =
+      LocalImageView::get_all_paged_by_person_id(pool, person.id, None, limit).await?;
+    assert_eq!(vec!["d.png", "a.png"], aliases(&person_page_1));
+    let all_page_1 = LocalImageView::get_all_paged(pool, None, limit).await?;
+    assert_eq!(vec!["d.png", "a.png"], aliases(&all_page_1));
+
+    // Delete the image which the next page cursors point to
+    LocalImage::delete_by_alias(pool, "a.png").await?;
+
+    let person_page_2 =
+      LocalImageView::get_all_paged_by_person_id(pool, person.id, person_page_1.next_page, limit)
+        .await?;
+    assert_eq!(vec!["c.png", "b.png"], aliases(&person_page_2));
+    let all_page_2 = LocalImageView::get_all_paged(pool, all_page_1.next_page, limit).await?;
+    assert_eq!(vec!["c.png", "b.png"], aliases(&all_page_2));
+
+    // Same for the previous page cursors
+    LocalImage::delete_by_alias(pool, "c.png").await?;
+
+    let back =
+      LocalImageView::get_all_paged_by_person_id(pool, person.id, person_page_2.prev_page, limit)
+        .await?;
+    assert_eq!(vec!["d.png"], aliases(&back));
+    let back = LocalImageView::get_all_paged(pool, all_page_2.prev_page, limit).await?;
+    assert_eq!(vec!["d.png"], aliases(&back));
+
     Instance::delete(pool, instance.id).await?;
 
     Ok(())
