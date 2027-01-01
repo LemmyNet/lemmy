@@ -64,7 +64,7 @@ _Примечание: API-интерфейсы WebSocket и HTTP в насто�
 - Ведущий певец из [Motörhead](https://invidio.us/watch?v=pWB5JZRGl0U).
 - Старая школа [video game](<https://en.wikipedia.org/wiki/Lemmings_(video_game)>).
 - Это [Koopa from Super Mario](https://www.mariowiki.com/Lemmy_Koopa).
-- Это [furry rodents](http://sunchild.fpwc.org/lemming-the-little-giant-of-the-north/).
+- Это [furry rodents](https://en.wikipedia.org/wiki/Lemming).
 
 ### Содержит
 

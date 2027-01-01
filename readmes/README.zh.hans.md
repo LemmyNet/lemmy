@@ -64,7 +64,7 @@
 - 来自 [Motörhead](https://invidio.us/watch?v=pWB5JZRGl0U) 的主唱。
 - 老式的 [电子游戏](<https://en.wikipedia.org/wiki/Lemmings_(video_game)>)。
 - [超级马里奥中的库巴](https://www.mariowiki.com/Lemmy_Koopa)。
-- [毛茸茸的啮齿动物](http://sunchild.fpwc.org/lemming-the-little-giant-of-the-north/)。
+- [毛茸茸的啮齿动物](https://en.wikipedia.org/wiki/Lemming)。
 
 ### 采用以下项目构建
 

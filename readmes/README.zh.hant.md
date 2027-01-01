@@ -65,7 +65,7 @@
 - 來自 [Motörhead](https://invidio.us/watch?v=pWB5JZRGl0U) 的主唱。
 - 老式的 [電子遊戲](<https://en.wikipedia.org/wiki/Lemmings_(video_game)>)。
 - [超級馬里奧中的庫巴](https://www.mariowiki.com/Lemmy_Koopa)。
-- [毛茸茸的齧齒動物](http://sunchild.fpwc.org/lemming-the-little-giant-of-the-north/)。
+- [毛茸茸的齧齒動物](https://en.wikipedia.org/wiki/Lemming)。
 
 ### 採用以下專案構建
 
