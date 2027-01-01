@@ -64,7 +64,7 @@ Reddit や他のリンクアグリゲーターに代わる、企業の支配や�
 - [Motörhead](https://invidio.us/watch?v=3mbvWn1EY6g) のリードシンガー。
 - 古くは[ビデオゲーム](<https://en.wikipedia.org/wiki/Lemmings_(video_game)>)。
 - [スーパーマリオのクッパ](https://www.mariowiki.com/Lemmy_Koopa)。
-- [毛むくじゃらの齧歯類](http://sunchild.fpwc.org/lemming-the-little-giant-of-the-north/)。
+- [毛むくじゃらの齧歯類](https://en.wikipedia.org/wiki/Lemming)。
 
 ### こちらでビルド
 

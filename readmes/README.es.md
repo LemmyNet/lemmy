@@ -64,7 +64,7 @@ _Nota: Las APIs WebSocket y HTTP actualmente son inestables_
 - Cantante principal de [Motörhead](https://invidio.us/watch?v=pWB5JZRGl0U).
 - El [videojuego de la vieja escuela](https://es.wikipedia.org/wiki/Lemmings).
 - El [Koopa de Super Mario](https://www.mariowiki.com/Lemmy_Koopa).
-- Los [roedores peludos](http://sunchild.fpwc.org/lemming-the-little-giant-of-the-north/).
+- Los [roedores peludos](https://en.wikipedia.org/wiki/Lemming).
 
 ### Creado Con
 
